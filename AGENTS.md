@@ -4,9 +4,10 @@ C++20 desktop app: GTKmm 4 GUI (`comfort_select_dashboard`) on top of `libscale`
 Comfort Select USB scale via libusb and stores data in SQLite. Conan 2 supplies most libraries;
 GTKmm 4 / sigc++-3.0 / fontconfig come from system pkg-config.
 
-`libscale/` is a self-contained subproject (own CMake project, recipe, tests, README) prepared for
-a split into its own GitHub repository. The dashboard consumes it as a local Conan package
-(`conan create libscale` → `requires("libscale/1.0.0")` → `find_package(libscale)`).
+`libscale/` is a gitignored clone of the public repository (https://github.com/SpeedProg/libscale),
+pinned to the release tag matching `requires("libscale/0.1.1")` in `conanfile.py`. The dashboard
+consumes it as a local Conan package (`conan create libscale` → `requires("libscale/0.1.1")` →
+`find_package(libscale)`).
 
 ## Build & verify (commands verified on Linux)
 
@@ -74,7 +75,7 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
   SQLite serializers and the `libscaleConfig.cmake.in` package template also live under
   `libscale/src` and `libscale/cmake`. Public headers include no third-party dependency (no
   libusb/sigc++/GTKmm), so the library installs and is consumed on its own.
-  The recipe `libscale/conanfile.py` carries the version (currently `1.0.0`) and must stay in sync
+  The recipe `libscale/conanfile.py` carries the version (currently `0.1.1`) and must stay in sync
   with `project(libscale VERSION ...)` in `libscale/CMakeLists.txt` and the dashboard's
   `requires("libscale/<version>")`.
 - `include/gui` + `src/gui` → GTKmm app. `MainWindow` binds widgets by ID from `ui/main_window.ui`
@@ -88,6 +89,6 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
   `app.log`. Single instance enforced by GApplication ID `de.speedprog.comfort-select-dashboard`,
   which matches the Flatpak, desktop entry and AppStream identifiers.
 - Flatpak manifest `de.speedprog.comfort-select-dashboard.yml` pins all dependencies itself and is
-  built in CI. It builds `libscale/` as its own cmake-ninja module (no Conan inside the sandbox);
-  after the repository split that module becomes a pinned `git` source. `libscaleConfig.cmake`
+  built in CI. It builds libscale as its own cmake-ninja module from a pinned `git` source of the
+  public repository (no Conan inside the sandbox). `libscaleConfig.cmake`
   resolves libusb through its CMake package or falls back to pkg-config.

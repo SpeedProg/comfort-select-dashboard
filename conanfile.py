@@ -7,9 +7,11 @@ class ComfortSelectDashboardRecipe(ConanFile):
     generators = "CMakeDeps", "CMakeToolchain"
 
     def requirements(self):
-        # libscale is a separate project; create it first with:
+        # libscale is a separate project (https://github.com/SpeedProg/libscale).
+        # Its pinned clone lives in libscale/ (see .gitignore); create the package
+        # first with:
         #   conan create libscale --build=missing -s build_type=Release
-        self.requires("libscale/1.0.0")
+        self.requires("libscale/0.1.1")
         self.requires("spdlog/1.12.0")
         self.requires("nlohmann_json/3.11.2")
         self.requires("gtest/1.14.0")

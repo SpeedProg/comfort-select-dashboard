@@ -11,3 +11,7 @@ pyproject.toml
 uv.lock
 .clangd/
 compile_commands.json
+
+# libscale is an external dependency: a pinned clone of the public
+# repository lives here so "conan create libscale" keeps working.
+/libscale/

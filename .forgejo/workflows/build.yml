@@ -30,9 +30,10 @@ jobs:
           pip3 install conan --break-system-packages
           conan profile detect --force
 
-      # Step 4: Create the libscale package the dashboard depends on.
-      # After libscale moves to its own repository, check it out first (submodule or clone), e.g.:
-      #   git clone --depth 1 --branch libscale-v1.0.0 https://github.com/SpeedProg/libscale.git libscale
+      # Step 4: Fetch libscale from its public repository, pinned to the release tag
+      # matching requires("libscale/<version>") in conanfile.py, then create the package.
+      - name: Checkout libscale
+        run: git clone --depth 1 --branch v0.1.1 https://github.com/SpeedProg/libscale.git libscale
       - name: Create libscale Package
         run: |
           conan create libscale --build=missing -s build_type=Release

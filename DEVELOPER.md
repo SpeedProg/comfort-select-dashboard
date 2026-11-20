@@ -25,7 +25,12 @@ uv run conan profile detect --force
 ```
 
 The dashboard consumes `libscale` as a local Conan package, so create it once before installing
-the app (and re-create it whenever the library changes):
+the app (and re-create it whenever the library changes). The library source is a gitignored clone
+of the public repository (https://github.com/SpeedProg/libscale), pinned to the release tag
+matching `requires("libscale/<version>")` in `conanfile.py`:
+```bash
+git clone --branch v0.1.1 https://github.com/SpeedProg/libscale.git libscale
+```
 ```bash
 uv run conan create libscale --build=missing -s build_type=Release
 uv run conan install . --build=missing -s build_type=Release

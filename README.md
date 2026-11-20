@@ -13,8 +13,14 @@ To fix this:
 4. Pick the `SOEHNLE - Comfort Select` device.
 5. Set the target driver to `WinUSB` and click **Replace Driver**.
 
-The dashboard depends on `libscale`, which lives in [`libscale/`](libscale/README.md) and is
-consumed as a local Conan package. Create it once per machine before installing the app.
+The dashboard depends on [`libscale`](https://github.com/SpeedProg/libscale), which is consumed as
+a local Conan package. The `libscale/` directory is a gitignored clone of the public repository,
+pinned to the release tag matching `requires("libscale/<version>")` in `conanfile.py`. Clone it
+once per machine before building the app:
+
+```bash
+git clone --branch v0.1.1 https://github.com/SpeedProg/libscale.git libscale
+```
 
 ### Quick Build (Linux)
 ```bash
