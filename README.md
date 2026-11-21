@@ -23,6 +23,8 @@ git clone --branch v0.1.1 https://github.com/SpeedProg/libscale.git libscale
 ```
 
 ### Quick Build (Linux)
+Linux targets link with LLD; install it first (`sudo apt install lld`).
+
 ```bash
 conan profile detect --force   # once per machine
 conan create libscale --build=missing -s build_type=Release

@@ -33,7 +33,9 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
 - Single gtest case: `./build/Release/tests/gui_tests --gtest_filter='DashboardViewModelTest.*'`
   (library cases: `libscale/build/Release/tests/libscale_tests --gtest_filter='CalculatorTest.*'`).
   Tests use in-memory fakes — no scale hardware or display required.
-- Debian/Ubuntu deps: `libgtkmm-4.0-dev libusb-1.0-0-dev libudev-dev pkg-config` (what CI installs).
+- Debian/Ubuntu deps: `libgtkmm-4.0-dev libusb-1.0-0-dev libudev-dev pkg-config lld` (what CI installs).
+- Linux targets link with LLD (`-fuse-ld=lld`; disable with `-DDASHBOARD_USE_LLD=OFF`). CI also
+  exports `LDFLAGS=-fuse-ld=lld` so Conan-built packages use it.
 - Helper targets (created only when the tool is installed): `format` (clang-format), `lint`
   (run-clang-tidy, **runs with `-fix` and rewrites sources**), `check-docs`, `generate-docs`.
 - `DEVELOPER.md` also documents a DevContainer / `uv run conan` workflow.
@@ -90,5 +92,6 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
   which matches the Flatpak, desktop entry and AppStream identifiers.
 - Flatpak manifest `de.speedprog.comfort-select-dashboard.yml` pins all dependencies itself and is
   built in CI. It builds libscale as its own cmake-ninja module from a pinned `git` source of the
-  public repository (no Conan inside the sandbox). `libscaleConfig.cmake`
+  public repository (no Conan inside the sandbox). The dashboard module sets `DASHBOARD_USE_LLD=OFF`
+  because the sandbox does not provide LLD. `libscaleConfig.cmake`
   resolves libusb through its CMake package or falls back to pkg-config.

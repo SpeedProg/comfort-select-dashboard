@@ -8,6 +8,7 @@ on:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  LDFLAGS: '-fuse-ld=lld'
 
 jobs:
   build-linux:
@@ -17,7 +18,7 @@ jobs:
     - name: Install Dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y libusb-1.0-0-dev libgtkmm-4.0-dev pkg-config libudev-dev
+        sudo apt-get install -y libusb-1.0-0-dev libgtkmm-4.0-dev pkg-config libudev-dev lld
     - name: Install Conan
       run: pip install conan
     - name: Conan Profile

@@ -10,6 +10,7 @@ If you want to build on your host system manually, you'll need:
 * CMake 3.23+
 * Conan 2.0+
 * Development libs: `libusb-1.0-dev`, `libgtkmm-4.0-dev`, `libudev-dev`
+* LLD on Linux (`lld` on Debian/Ubuntu); all Linux targets link with `-fuse-ld=lld`
 * Quality tools: `clang-tidy`, `clang-format`
 
 ## Building the Code

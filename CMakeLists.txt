@@ -4,6 +4,13 @@ project(ComfortSelectDashboard VERSION 1.0.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+option(DASHBOARD_USE_LLD "Use LLD for all target links on Linux" ON)
+if(DASHBOARD_USE_LLD AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # GNU ld can discard weak definitions from non-LTO static archives when
+    # slim-LTO objects claim but do not emit them. LLD resolves these links.
+    add_link_options(-fuse-ld=lld)
+endif()
+
 include(GNUInstallDirs)
 
 # Windows: Omit non-essential API headers (like legacy Winsock 1) to prevent conflicts with Winsock 2
@@ -20,6 +27,11 @@ include(CheckIPOSupported)
 check_ipo_supported(RESULT ipo_supported OUTPUT error)
 if(ipo_supported)
     set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
+    if(DASHBOARD_USE_LLD AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        # Keep native code alongside the LTO IR so LLD handles every supported
+        # GCC version (GCC 16's slim objects otherwise lose the program entry).
+        add_compile_options(-ffat-lto-objects)
+    endif()
 endif()
 
 # Reproducible Builds: Strip paths and timestamps

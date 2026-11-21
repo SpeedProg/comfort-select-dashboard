@@ -129,6 +129,9 @@ modules:
 
   - name: comfort-select-dashboard
     buildsystem: cmake-ninja
+    config-opts:
+      # The sandbox does not provide LLD; keep GNU ld for the Flatpak build.
+      - -DDASHBOARD_USE_LLD=OFF
     sources:
       - type: dir
         path: .
