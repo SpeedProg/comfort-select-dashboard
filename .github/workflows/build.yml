@@ -3,6 +3,7 @@ name: C++ Build
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
 
@@ -32,7 +33,7 @@ jobs:
     - name: Create libscale Package
       # libscale comes from its public repository, pinned to the release tag that
       # matches requires("libscale/<version>") in conanfile.py.
-      run: conan create libscale --build=missing -s build_type=Release
+      run: conan create libscale --build=missing -s build_type=Release --format=json --out-file=libscale-create.json
     - name: Build
       run: |
         conan install . --build=missing -s build_type=Release
@@ -41,6 +42,9 @@ jobs:
         mkdir -p dist/bin dist/share/de.speedprog.comfort-select-dashboard
         cp build/Release/src/gui/comfort_select_dashboard dist/bin/
         cp ui/main_window.ui src/gui/style.css dist/share/de.speedprog.comfort-select-dashboard/
+        PKG_DIR=$(python3 libscale/tools/parse_pkg.py pkg libscale-create.json)
+        cp -a "$PKG_DIR/share" dist/
+        python3 libscale/tools/parse_pkg.py licenses libscale-create.json dist
     - name: Run Tests
       working-directory: build/Release
       run: ctest --output-on-failure
@@ -103,7 +107,7 @@ jobs:
       # matches requires("libscale/<version>") in conanfile.py.
       shell: msys2 {0}
       run: |
-        conan create libscale --build=missing -s build_type=Release
+        conan create libscale --build=missing -s build_type=Release --format=json --out-file=libscale-create.json
 
     - name: Install Conan Dependencies
       shell: msys2 {0}
@@ -118,8 +122,75 @@ jobs:
         mkdir -p dist-win/resources
         cp build/Release/src/gui/comfort_select_dashboard.exe dist-win/
         cp ui/main_window.ui src/gui/style.css dist-win/resources/
+        PKG_DIR=$(python3 libscale/tools/parse_pkg.py pkg libscale-create.json)
+        cp -a "$PKG_DIR/share" dist-win/
+        python3 libscale/tools/parse_pkg.py licenses libscale-create.json dist-win
     - name: Upload Windows Binary
       uses: actions/upload-artifact@v7
       with:
         name: comfort-select-dashboard-windows
         path: dist-win/
+
+  release:
+    needs: [ build-linux, build-windows, flatpak ]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@v6
+    - name: Verify Tag Matches Project Version
+      run: |
+        TAG="${GITHUB_REF#refs/tags/v}"
+        VERSION=$(python3 -c 'import re; print(re.search(r"project\(ComfortSelectDashboard VERSION ([0-9.]+)", open("CMakeLists.txt").read()).group(1))')
+        echo "tag=$TAG project=$VERSION"
+        if [ "$TAG" != "$VERSION" ]; then
+          echo "::error::tag $TAG does not match project version $VERSION"
+          exit 1
+        fi
+    - name: Download Artifacts
+      uses: actions/download-artifact@v8
+      with:
+        path: artifacts
+    - name: Package Release Archives
+      env:
+        TAG: ${GITHUB_REF#refs/tags/v}
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        mkdir -p dist stage/linux stage/windows
+        cp -a artifacts/comfort-select-dashboard-linux/. stage/linux/
+        cp -a artifacts/comfort-select-dashboard-windows/. stage/windows/
+        cp LICENSE README.md stage/linux/
+        cp LICENSE README.md stage/windows/
+        cp artifacts/comfort-select-dashboard-flatpak/comfort-select-dashboard.flatpak "dist/comfort-select-dashboard-${TAG}.flatpak"
+        XZ_OPT="-9 -T0" tar -cJf "dist/comfort-select-dashboard-${TAG}-linux-x86_64.tar.xz" -C stage/linux .
+        python3 - "$TAG" <<'PY'
+        import os
+        import zipfile
+
+        tag = os.environ["TAG"]
+        archive = f"dist/comfort-select-dashboard-{tag}-windows-x86_64.zip"
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+            for root, _, files in os.walk("stage/windows"):
+                for name in files:
+                    path = os.path.join(root, name)
+                    bundle.write(path, os.path.relpath(path, "stage/windows"))
+        PY
+        cd dist
+        archives=(*.tar.xz *.zip *.flatpak)
+        if [ "${#archives[@]}" -eq 0 ]; then
+          echo "::error::no release archives were produced"
+          exit 1
+        fi
+        sha256sum "${archives[@]}" > SHA256SUMS
+        ls -la
+    - name: Create Draft Release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        TAG="${GITHUB_REF#refs/tags/v}"
+        gh release view "v$TAG" >/dev/null 2>&1 || \
+          gh release create --draft --generate-notes "v$TAG"
+        gh release upload "v$TAG" --clobber dist/*
+        echo "draft release updated: v$TAG (publish it manually)"

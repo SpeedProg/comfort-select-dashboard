@@ -59,6 +59,11 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
   `file(GLOB ...)` calls only feed `format`/`lint`).
 - CI (`.github/workflows/build.yml`, mirrored in `.forgejo/workflows/build.yml`) builds, packages and
   runs ctest on Linux — it never runs lint or docs. Verify those locally.
+- Releases: `v*` tags also run the Flatpak workflow and a `release` job. It checks the tag against
+  `project(ComfortSelectDashboard VERSION 1.0.0)` in `CMakeLists.txt`, stages libscale/third-party
+  license notices into the binary artifacts, and drafts a GitHub Release with a Linux `.tar.xz`,
+  Windows `.zip`, Flatpak bundle and `SHA256SUMS`. Publish the draft manually. The libscale pin is
+  independent of the dashboard release version.
 - `DEVELOPER.md`'s fuzzing section is stale: no `BUILD_FUZZERS` option or `libscale_fuzzer` target
   exists.
 
