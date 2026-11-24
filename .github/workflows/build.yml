@@ -9,11 +9,12 @@ on:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
-  LDFLAGS: '-fuse-ld=lld'
 
 jobs:
   build-linux:
     runs-on: ubuntu-latest
+    env:
+      LDFLAGS: '-fuse-ld=lld'
     steps:
     - uses: actions/checkout@v6
     - name: Install Dependencies
@@ -75,18 +76,21 @@ jobs:
           mingw-w64-ucrt-x86_64-pkg-config
           mingw-w64-ucrt-x86_64-gtkmm-4.0
           mingw-w64-ucrt-x86_64-libusb
+          mingw-w64-ucrt-x86_64-ntldd
 
     - name: Conan Profile
       shell: msys2 {0}
       run: |
         CONAN_HOME=$(conan config home)
         mkdir -p "$CONAN_HOME/profiles"
+        COMPILER_VERSION=$(gcc -dumpfullversion | sed -E 's/^([0-9]+\.[0-9]+).*/\1/')
+        echo "Using GCC $COMPILER_VERSION for the Conan profile"
         cat << 'EOF' > "$CONAN_HOME/profiles/default"
         [settings]
         os=Windows
         arch=x86_64
         compiler=gcc
-        compiler.version=15.2
+        compiler.version=$COMPILER_VERSION
         compiler.libcxx=libstdc++11
         compiler.cppstd=gnu20
         build_type=Release
@@ -122,17 +126,113 @@ jobs:
         mkdir -p dist-win/resources
         cp build/Release/src/gui/comfort_select_dashboard.exe dist-win/
         cp ui/main_window.ui src/gui/style.css dist-win/resources/
+
+    - name: Package Windows Runtime and Corresponding Sources
+      shell: msys2 {0}
+      run: |
+        python3 tools/package_windows.py --exe build/Release/src/gui/comfort_select_dashboard.exe --dist dist-win
         PKG_DIR=$(python3 libscale/tools/parse_pkg.py pkg libscale-create.json)
         cp -a "$PKG_DIR/share" dist-win/
         python3 libscale/tools/parse_pkg.py licenses libscale-create.json dist-win
+        python3 tools/stage_windows_licenses.py --dist dist-win
+        python3 tools/fetch_corresponding_sources.py --dist dist-win --output dist-sources
+
     - name: Upload Windows Binary
       uses: actions/upload-artifact@v7
       with:
         name: comfort-select-dashboard-windows
         path: dist-win/
 
+    - name: Upload Corresponding Sources
+      uses: actions/upload-artifact@v7
+      with:
+        name: comfort-select-dashboard-sources
+        path: dist-sources/
+
+  smoke-windows:
+    needs: build-windows
+    runs-on: windows-latest
+    steps:
+    - name: Download Windows Binary
+      uses: actions/download-artifact@v8
+      with:
+        name: comfort-select-dashboard-windows
+        path: windows-package
+
+    - name: Test Self-Contained Windows Package
+      shell: powershell
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $downloadRoot = (Resolve-Path 'windows-package').Path
+        $smokeRoot = Join-Path $env:RUNNER_TEMP 'Comfort Select Ünïcode 測試'
+        if (Test-Path -LiteralPath $smokeRoot) {
+            Remove-Item -LiteralPath $smokeRoot -Recurse -Force
+        }
+        New-Item -ItemType Directory -Path $smokeRoot -Force | Out-Null
+        Get-ChildItem -LiteralPath $downloadRoot -Force | Copy-Item -Destination $smokeRoot -Recurse -Force
+
+        $executable = Join-Path $smokeRoot 'comfort_select_dashboard.exe'
+        if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
+            throw "Packaged executable is missing: $executable"
+        }
+
+        $overridePattern = '^(GTK|GIO|GDK_PIXBUF|GSETTINGS|XDG|FONTCONFIG)_'
+        @(Get-ChildItem Env:) | Where-Object { $_.Name -match $overridePattern } | ForEach-Object {
+            [Environment]::SetEnvironmentVariable($_.Name, $null, 'Process')
+        }
+        $env:GSK_RENDERER = 'cairo'
+        $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+
+        $process = Start-Process -FilePath $executable -WorkingDirectory $smokeRoot -PassThru
+        try {
+            if ($process.WaitForExit(15000)) {
+                throw "Dashboard exited before the 15-second smoke test completed (exit code $($process.ExitCode))."
+            }
+            $process.Refresh()
+            if ($process.HasExited) {
+                throw "Dashboard exited during module inspection (exit code $($process.ExitCode))."
+            }
+
+            $externalModules = @($process.Modules | Where-Object {
+                $_.FileName -match '(?i)(msys64|\.conan)'
+            })
+            if ($externalModules.Count -ne 0) {
+                $modulePaths = ($externalModules | ForEach-Object { $_.FileName }) -join [Environment]::NewLine
+                throw "Dashboard loaded external runtime modules:`n$modulePaths"
+            }
+            Write-Host 'Windows package stayed alive for 15 seconds without MSYS2 or Conan DLLs.'
+        }
+        finally {
+            $process.Refresh()
+            if (-not $process.HasExited) {
+                $process.Kill()
+                $process.WaitForExit()
+            }
+            $process.Dispose()
+        }
+
+  flatpak:
+    name: Build Flatpak Bundle
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-49
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build Flatpak
+        uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: comfort-select-dashboard.flatpak
+          manifest-path: de.speedprog.comfort-select-dashboard.yml
+          cache-key: flatpak-builder-${{ github.sha }}
+      - name: Upload Flatpak Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: comfort-select-dashboard-flatpak
+          path: comfort-select-dashboard.flatpak
+
   release:
-    needs: [ build-linux, build-windows, flatpak ]
+    needs: [ build-linux, build-windows, smoke-windows, flatpak ]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -158,13 +258,15 @@ jobs:
       run: |
         set -euo pipefail
         shopt -s nullglob
-        mkdir -p dist stage/linux stage/windows
+        mkdir -p dist stage/linux stage/windows stage/sources
         cp -a artifacts/comfort-select-dashboard-linux/. stage/linux/
         cp -a artifacts/comfort-select-dashboard-windows/. stage/windows/
+        cp -a artifacts/comfort-select-dashboard-sources/. stage/sources/
         cp LICENSE README.md stage/linux/
         cp LICENSE README.md stage/windows/
         cp artifacts/comfort-select-dashboard-flatpak/comfort-select-dashboard.flatpak "dist/comfort-select-dashboard-${TAG}.flatpak"
         XZ_OPT="-9 -T0" tar -cJf "dist/comfort-select-dashboard-${TAG}-linux-x86_64.tar.xz" -C stage/linux .
+        XZ_OPT="-9 -T0" tar -cJf "dist/comfort-select-dashboard-${TAG}-sources.tar.xz" -C stage/sources .
         python3 - "$TAG" <<'PY'
         import os
         import zipfile

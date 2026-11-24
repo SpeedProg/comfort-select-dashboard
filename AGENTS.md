@@ -58,12 +58,18 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
   `libscale/tests/CMakeLists.txt`, `src/gui/CMakeLists.txt`, or `tests/CMakeLists.txt` (the
   `file(GLOB ...)` calls only feed `format`/`lint`).
 - CI (`.github/workflows/build.yml`, mirrored in `.forgejo/workflows/build.yml`) builds, packages and
-  runs ctest on Linux — it never runs lint or docs. Verify those locally.
-- Releases: `v*` tags also run the Flatpak workflow and a `release` job. It checks the tag against
-  `project(ComfortSelectDashboard VERSION 1.0.0)` in `CMakeLists.txt`, stages libscale/third-party
-  license notices into the binary artifacts, and drafts a GitHub Release with a Linux `.tar.xz`,
-  Windows `.zip`, Flatpak bundle and `SHA256SUMS`. Publish the draft manually. The libscale pin is
-  independent of the dashboard release version.
+  runs ctest on Linux. The GitHub Windows job also stages a self-contained runtime and corresponding
+  sources; `smoke-windows` validates the uploaded package on a fresh runner with a minimal Windows
+  `PATH`, cleared GTK/GIO/XDG/fontconfig overrides, a 15-second liveness check, and a ban on loaded
+  MSYS2/Conan modules. CI never runs lint or docs. Verify those locally.
+- Releases: `v*` tags also run the build workflow's Flatpak job and a `release` job (after the
+  Windows smoke test). It checks the tag against `project(ComfortSelectDashboard VERSION 1.0.0)` in
+  `CMakeLists.txt`, stages libscale/third-party license notices into the binary artifacts, and drafts
+  a GitHub Release with a Linux `.tar.xz`, Windows `.zip`, Flatpak bundle, corresponding-source
+  `.tar.xz` and `SHA256SUMS`. Windows notices are grouped by owning MSYS2 package with a manifest;
+  the Windows source-offer manifest identifies the separate source archive for copyleft
+  dependencies. Publish the draft manually. The libscale pin is independent of the dashboard release
+  version.
 - `DEVELOPER.md`'s fuzzing section is stale: no `BUILD_FUZZERS` option or `libscale_fuzzer` target
   exists.
 
@@ -71,6 +77,10 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
 
 - Root CMake rejects MSVC with a `FATAL_ERROR` (GTKmm/sigc++ C++ ABI). Use MSYS2 UCRT64 GCC:
   `pacman -S mingw-w64-x86_64-gtkmm4`; see the Windows CI job for the Conan profile (GCC + Ninja).
+- `tools/package_windows.py` stages DLLs and GTK runtime data into `dist-win`;
+  `tools/stage_windows_licenses.py` adds per-package license notices and a manifest; and
+  `tools/fetch_corresponding_sources.py` writes the source-offer manifest and `dist-sources`. See
+  `DEVELOPER.md` for the packaging commands and clean-runner smoke-test details.
 - The scale needs a one-time Zadig WinUSB driver replacement (README).
 
 ## Architecture

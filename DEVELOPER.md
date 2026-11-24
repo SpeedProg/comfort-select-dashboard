@@ -67,6 +67,34 @@ cd build/Release && ctest --output-on-failure
 package with the `test_package/` consumer. See `libscale/README.md` for the full standalone
 workflow, publishing and repository-split instructions.
 
+## Windows runtime packaging
+
+The Windows CI setup installs `mingw-w64-ucrt-x86_64-ntldd` with the UCRT64 toolchain. After the
+build has copied the executable and UI resources into `dist-win`, the packaging step runs the
+following in the MSYS2 UCRT64 shell (`libscale-create.json` comes from the CI `conan create` step):
+
+```bash
+python3 tools/package_windows.py --exe build/Release/src/gui/comfort_select_dashboard.exe --dist dist-win
+PKG_DIR=$(python3 libscale/tools/parse_pkg.py pkg libscale-create.json)
+cp -a "$PKG_DIR/share" dist-win/
+python3 libscale/tools/parse_pkg.py licenses libscale-create.json dist-win
+python3 tools/stage_windows_licenses.py --dist dist-win
+python3 tools/fetch_corresponding_sources.py --dist dist-win --output dist-sources
+```
+
+`dist-win` is intended to be self-contained, including runtime DLLs and GTK runtime data rather than
+depending on an MSYS2 or Conan installation. License notices are staged per owning MSYS2 package
+with a manifest. The source-fetch step also records a source-offer manifest in the Windows package
+and collects corresponding sources for copyleft dependencies in `dist-sources`.
+
+CI uploads the binary and source staging directories as separate artifacts. The `smoke-windows` job
+downloads the binary artifact onto a fresh Windows runner, copies it to a path containing spaces and
+non-ASCII characters, clears GTK/GIO/XDG/fontconfig overrides, and starts it with `GSK_RENDERER=cairo`
+and a minimal Windows `PATH`. It requires 15 seconds of uptime and rejects loaded modules from
+MSYS2 or Conan directories. Release builds package `dist-sources` as
+`comfort-select-dashboard-<version>-sources.tar.xz`; the existing release `SHA256SUMS` includes this
+archive alongside the binary archives and Flatpak bundle.
+
 ## Tests & Quality checks
 
 ### Unit Tests
