@@ -85,7 +85,7 @@ jobs:
         mkdir -p "$CONAN_HOME/profiles"
         COMPILER_VERSION=$(gcc -dumpfullversion | sed -E 's/^([0-9]+\.[0-9]+).*/\1/')
         echo "Using GCC $COMPILER_VERSION for the Conan profile"
-        cat << 'EOF' > "$CONAN_HOME/profiles/default"
+        cat << EOF > "$CONAN_HOME/profiles/default"
         [settings]
         os=Windows
         arch=x86_64
