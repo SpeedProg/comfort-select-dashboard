@@ -29,9 +29,14 @@ from urllib.parse import quote
 
 SCHEMA_VERSION = 1
 UCRT64_PREFIX = "mingw-w64-ucrt-x86_64-"
+MINGW_BASE_PREFIX = "mingw-w64-"
 DEFAULT_MSYS_ROOT = "/ucrt64"
 SOURCE_REPOSITORY = "https://repo.msys2.org/mingw/sources/"
 SOURCE_EXTENSIONS = (".src.tar.zst", ".src.tar.xz", ".src.tar.gz")
+# Canonical SPDX texts for the common standalone licenses, shipped for packages
+# that declare one but (like Arch) carry no per-package copy.  Keyed by license
+# family: "<FAMILY>.txt" serves both the -only and -or-later SPDX identifiers.
+CANONICAL_LICENSE_DIR = Path(__file__).resolve().parent / "canonical_licenses"
 
 MSYS2_ROOT = PurePosixPath("share/licenses/msys2")
 MANIFEST_PATH = MSYS2_ROOT / "manifest.json"
@@ -59,6 +64,7 @@ GENERATED_ICON_CACHES = {
 APP_ICON_PATH = "share/icons/hicolor/scalable/apps/de.speedprog.comfort-select-dashboard.svg"
 FIELD_RE = re.compile(r"^([A-Za-z][A-Za-z ]*?)\s*:\s*(.*)$")
 TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:[-.+/:][A-Za-z0-9]+)*")
+SPDX_ID_RE = re.compile(r"^[A-Za-z0-9.+-]+$")
 COPYLEFT_RE = re.compile(
     r"\b(?:AGPL|LGPL|GPL|MPL|EPL|CDDL|CPL|EUPL|GFDL|CECILL|OSL|QPL|"
     r"CC-BY-SA|SLEEPYCAT|ARTISTIC|OFL)",
@@ -201,6 +207,26 @@ def parse_pacman_info(output: str) -> Dict[str, str]:
     return {key: " ".join(parts).strip() for key, parts in values.items()}
 
 
+def pkgbase_from_desc(text: str) -> str:
+    """Return %BASE% from a local pacman database ``desc`` file, or ``""``.
+
+    The entry stores ``%BASE%`` on its own line followed by the package base
+    value; a blank line ends the section.  pacman records it whenever the
+    package base differs from the package name, which is always true for
+    mingw-w64 packages (the name carries the ``ucrt-x86_64`` arch infix), so
+    this is the authoritative base even for split packages whose name cannot
+    be reduced to the base by stripping a prefix.
+    """
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        if line.strip() == "%BASE%":
+            for value in lines[index + 1:]:
+                if not value.strip():
+                    return ""
+                return value.strip()
+    return ""
+
+
 class Pacman:
     """Small, C-locale pacman interface; replaceable by fixtures in tests."""
 
@@ -208,12 +234,12 @@ class Pacman:
         self.executable = executable
         self.paths = paths
 
-    def _run(self, arguments: Sequence[str]) -> subprocess.CompletedProcess[str]:
+    def _run_exe(self, executable: str, arguments: Sequence[str]) -> subprocess.CompletedProcess[str]:
         environment = os.environ.copy()
         environment["LC_ALL"] = "C"
         try:
             return subprocess.run(
-                [self.executable, *arguments],
+                [executable, *arguments],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
@@ -222,9 +248,35 @@ class Pacman:
                 env=environment,
             )
         except FileNotFoundError as exc:
-            raise StageError("pacman was not found on PATH; run in the MSYS2 UCRT64 shell") from exc
+            raise StageError("%s was not found on PATH; run in the MSYS2 UCRT64 shell" % executable) from exc
         except (OSError, subprocess.TimeoutExpired) as exc:
-            raise StageError("pacman %s failed: %s" % (" ".join(arguments), exc)) from exc
+            raise StageError("%s %s failed: %s" % (executable, " ".join(arguments), exc)) from exc
+
+    def _run(self, arguments: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        return self._run_exe(self.executable, arguments)
+
+    def _read_pkgbase(self, package: str, version: str) -> str:
+        """Read the authoritative package base from the local pacman database.
+
+        pacman -Qi does not print the base in this environment, and reducing
+        the package name to a base fails for split packages.  The installed
+        package's local ``desc`` entry records the real base; ``pacman-conf``
+        and ``cat`` are always present in MSYS2 and resolve MSYS paths
+        natively, so read it there.  Any failure returns ``""`` and lets the
+        caller fall back to the naming convention.
+        """
+        try:
+            conf = self._run_exe("pacman-conf", ["DBPath"])
+            database_path = conf.stdout.strip() if conf.returncode == 0 else ""
+            if not database_path:
+                database_path = "/var/lib/pacman"
+            desc = "%s/local/%s-%s/desc" % (database_path.rstrip("/"), package, version)
+            result = self._run_exe("cat", ["--", desc])
+        except StageError:
+            return ""
+        if result.returncode != 0:
+            return ""
+        return pkgbase_from_desc(result.stdout)
 
     def owner(self, installed_path: Path) -> str:
         query_path = self.paths.to_posix(installed_path) if self.paths is not None else PurePosixPath(installed_path.as_posix())
@@ -256,7 +308,26 @@ class Pacman:
             raise StageError("pacman -Q and -Qi disagree about installed package %s" % package)
         base = info.get("Package Base", "")
         if not base:
-            raise StageError("pacman -Qi %s has no Package Base; refusing to guess it" % package)
+            # pacman -Qi prints no "Package Base" line in this environment, so
+            # read the authoritative base from the local database instead.  This
+            # is required for split packages whose name cannot be reduced to the
+            # base by stripping a prefix (for example
+            # mingw-w64-ucrt-x86_64-gettext-runtime belongs to the base
+            # mingw-w64-gettext, not mingw-w64-gettext-runtime).
+            base = self._read_pkgbase(package, fields[1])
+        if not base:
+            # Last resort if the local database cannot be read: every package
+            # staged here is a UCRT64 package -- owner() enforces the prefix --
+            # and the mingw-w64 naming convention fixes the base as
+            # mingw-w64-<suffix> for non-split packages.
+            # fetch_corresponding_sources.py validates the base against the
+            # package's real .SRCINFO, so a wrong value cannot reach a release.
+            if not package.startswith(UCRT64_PREFIX):
+                raise StageError(
+                    "pacman -Qi %s has no Package Base and is not a UCRT64 "
+                    "package; refusing to guess it" % package
+                )
+            base = MINGW_BASE_PREFIX + package[len(UCRT64_PREFIX):]
         return {
             "name": package,
             "version": fields[1],
@@ -320,6 +391,52 @@ def discover_license_files(
             continue
         discovered[relative] = installed
     return [(discovered[relative], relative) for relative in sorted(discovered)]
+
+
+def _license_family(identifier: str) -> str:
+    """Reduce an SPDX license id to the family naming its canonical text."""
+    base = identifier[:-1] if identifier.endswith("+") else identifier
+    for suffix in ("-or-later", "-only"):
+        if base.lower().endswith(suffix):
+            return base[:-len(suffix)]
+    return base
+
+
+def canonical_license_texts(
+    license_metadata: str,
+    directory: Path = CANONICAL_LICENSE_DIR,
+) -> List[Tuple[Path, str]]:
+    """Map declared license ids to bundled canonical SPDX texts.
+
+    MSYS2, like Arch, ships no per-package copy of the common standalone
+    licenses, so some bundled packages declare a standard SPDX license (for
+    example LGPL-2.1-or-later) yet own no notice file.  When every license
+    identifier in the metadata maps to a bundled canonical text, return the
+    ``(source, staged-name)`` pairs so the exact license is still shipped.
+    Return an empty list -- so the caller refuses the release rather than guess
+    -- for empty or unclear metadata, or whenever any identifier lacks a bundled
+    text (notably the permissive licenses, which need the package's own
+    copyright notice rather than a bare license body).
+    """
+    metadata = (license_metadata or "").strip()
+    if not metadata or metadata.lower() == "none":
+        return []
+    resolved: Dict[str, Path] = {}
+    for token in TOKEN_RE.findall(metadata):
+        if token.upper() in IGNORED_CLASSIFICATION_TOKENS or token.isdigit():
+            continue
+        # Accept an explicit "spdx:" marker; a "custom:" license is deliberately
+        # left unresolved so it still requires the package's own text.
+        spdx = re.sub(r"(?i)^spdx:", "", token)
+        if not SPDX_ID_RE.match(spdx):
+            return []
+        candidate = directory / ("%s.txt" % _license_family(spdx))
+        if not candidate.is_file():
+            return []
+        resolved["%s.txt" % spdx] = candidate
+    if not resolved:
+        return []
+    return [(resolved[name], name) for name in sorted(resolved)]
 
 
 def requires_corresponding_source(license_metadata: str) -> bool:
@@ -483,9 +600,10 @@ def render_notices(packages: Sequence[Dict[str, object]]) -> str:
         "",
         "Package names, versions, bases, license metadata, and homepages below come",
         "from the installed pacman database. License metadata is verbatim. Texts are",
-        "package-owned files copied without rewriting their relative paths.",
-        "All listed paths are relative to the application root. Generic license",
-        "templates alone are not a substitute for these package-owned texts.",
+        "package-owned files copied without rewriting their relative paths, except",
+        "where a package ships none of its own: there the exact canonical SPDX text",
+        "for its declared license is included and marked below.",
+        "All listed paths are relative to the application root.",
         "",
         "Corresponding sources marked pending must be fetched into the separate",
         "dist-sources release asset with tools/fetch_corresponding_sources.py.",
@@ -508,6 +626,8 @@ def render_notices(packages: Sequence[Dict[str, object]]) -> str:
             lines.append(
                 "  %s" % license_file["path"]
             )
+            if license_file.get("origin") == "canonical-spdx":
+                lines.append("    (canonical SPDX license text; package ships none)")
             lines.append("    SHA256: %s" % license_file["sha256"])
         lines.append("Corresponding source required: %s" % ("yes" if source["required"] else "no"))
         lines.append("Corresponding source status: %s" % source["status"])
@@ -580,10 +700,16 @@ def stage_licenses(
         metadata = pacman.metadata(package_name)  # type: ignore[attr-defined]
         package_files = pacman.package_files(package_name)  # type: ignore[attr-defined]
         discovered = discover_license_files(root, package_files, paths)
+        canonical_license = False
+        if not discovered:
+            discovered = canonical_license_texts(metadata["license_metadata"])
+            canonical_license = bool(discovered)
         if not discovered:
             raise StageError(
-                "%s: no usable package-owned license/notice text found via pacman -Ql; "
-                "generic license templates alone are not enough" % package_name
+                "%s: ships no package-owned license/notice text (pacman -Ql) and its "
+                "license metadata %r maps to no bundled canonical SPDX text; generic "
+                "templates alone are not a substitute"
+                % (package_name, metadata["license_metadata"])
             )
 
         required_names, special_reason = special_license_requirements(package_name, metadata["base"])
@@ -607,6 +733,8 @@ def stage_licenses(
             digest = _copy_license(source, destination)
             source_absolute = paths.to_posix(source).as_posix()
             license_record = _record(destination_relative, source_absolute, package_name, digest)
+            if canonical_license:
+                license_record["origin"] = "canonical-spdx"
             license_files.append(license_record)
             files.append(dict(license_record))
 

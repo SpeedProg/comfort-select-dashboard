@@ -18,6 +18,7 @@ import re
 import socket
 import subprocess
 import sys
+import tempfile
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlsplit
@@ -86,23 +87,59 @@ def verify_archive_signature(
         raise SourceError("required source signature is missing or empty: %s" % signature)
     if not keyring:
         raise SourceError("an MSYS2 pacman keyring is required for source verification")
-    command = [
-        gpg_executable,
-        "--batch",
-        "--no-tty",
-        "--no-default-keyring",
-        "--keyring",
-        keyring,
-        "--verify",
-        str(signature),
-        str(archive),
-    ]
-    try:
-        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=120)
-    except FileNotFoundError as exc:
-        raise SourceError("gpg was not found; cannot authenticate %s" % archive.name) from exc
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise SourceError("gpg signature verification failed for %s: %s" % (archive.name, exc)) from exc
+
+    def _run_gpg(
+        command: Sequence[str], cwd: Optional[str] = None
+    ) -> subprocess.CompletedProcess[bytes]:
+        try:
+            return subprocess.run(
+                list(command), stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=120, cwd=cwd
+            )
+        except FileNotFoundError as exc:
+            raise SourceError("gpg was not found; cannot authenticate %s" % archive.name) from exc
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise SourceError(
+                "gpg signature verification failed for %s: %s" % (archive.name, exc)
+            ) from exc
+
+    with tempfile.TemporaryDirectory(prefix="msys2-keyring-") as workdir:
+        # pacman ships msys2.gpg ASCII-armored, which gpg --keyring cannot read
+        # directly (keydb_search fails with "invalid packet").  Dearmor it into a
+        # binary keyring first; the keyring path is an MSYS path that only gpg --
+        # not native-Windows Python -- can resolve, so gpg reads it.  gpg --keyring
+        # also misreads an absolute Windows path ("D:" looks like a key-resource
+        # URL), so run gpg inside the temp directory and name the keyring with a
+        # relative "./" path.  A keyring that is already binary makes --dearmor
+        # fail, so fall back to using it directly.  See msys2/MINGW-packages#7897.
+        relative_keyring = "./msys2-keyring.gpg"
+        dearmor = _run_gpg(
+            [gpg_executable, "--batch", "--yes", "--no-tty", "--output", relative_keyring, "--dearmor", keyring],
+            cwd=workdir,
+        )
+        verify_keyring = relative_keyring if dearmor.returncode == 0 else keyring
+        # gpg runs in workdir so the keyring name stays relative; the signature
+        # and archive operands must therefore be absolute (they are relative to
+        # the real CWD, which Python -- not the subprocess -- still sits in).
+        # Unlike --keyring, --verify operands are not parsed as resource URLs,
+        # so an absolute "D:\\..." path is fine for them.
+        signature_operand = os.path.abspath(str(signature))
+        archive_operand = os.path.abspath(str(archive))
+        result = _run_gpg(
+            [
+                gpg_executable,
+                "--batch",
+                "--no-tty",
+                "--no-default-keyring",
+                "--keyring",
+                verify_keyring,
+                "--trust-model",
+                "always",
+                "--verify",
+                signature_operand,
+                archive_operand,
+            ],
+            cwd=workdir,
+        )
     if result.returncode != 0:
         raise SourceError(
             "MSYS2 signature verification failed for %s using keyring %s "

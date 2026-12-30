@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import subprocess
 import tempfile
@@ -177,6 +178,28 @@ class StagingTests(unittest.TestCase):
         self.assertIn("msys2/MSYS2-NOTICES.txt", index)
         self.assertTrue(all("\\" not in entry["path"] for entry in manifest["files"]))
 
+    def test_package_without_own_license_gets_canonical_text(self) -> None:
+        metadata = package_metadata(
+            package=GLIB, base="mingw-w64-glib2", license_metadata="LGPL-2.1-or-later"
+        )
+        fake = self.fake_for(metadata=metadata, legal_files=())
+
+        manifest = stage.stage_licenses(self.dist, fake, self.root)
+
+        package = manifest["packages"][0]
+        license_files = package["license_files"]
+        self.assertEqual(len(license_files), 1)
+        self.assertEqual(license_files[0]["origin"], "canonical-spdx")
+        staged = self.dist / "share/licenses/msys2" / GLIB / "LGPL-2.1-or-later.txt"
+        self.assertTrue(staged.is_file())
+        self.assertIn(
+            "GNU LESSER GENERAL PUBLIC LICENSE", staged.read_text(encoding="utf-8")
+        )
+        notices = (self.dist / "share/licenses/msys2/MSYS2-NOTICES.txt").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("canonical SPDX license text", notices)
+
     def test_native_python_uses_cygpath_for_files_pacman_and_manifest(self) -> None:
         converter = FakeCygpath(self.root)
         paths = stage.MsysPaths("/ucrt64", converter)
@@ -261,8 +284,12 @@ class StagingTests(unittest.TestCase):
             self.assertEqual(files[relative]["package"], "project-generated")
 
     def test_missing_text_stops_release_with_reason(self) -> None:
-        fake = self.fake_for()
-        with self.assertRaisesRegex(stage.StageError, "no usable package-owned.*generic license templates"):
+        # A package shipping no own text whose license has no bundled canonical
+        # text (e.g. permissive MIT, which needs its own copyright notice) must
+        # still stop the release.
+        metadata = package_metadata(package=GLIB, license_metadata="MIT")
+        fake = self.fake_for(metadata=metadata)
+        with self.assertRaisesRegex(stage.StageError, "not a substitute"):
             stage.stage_licenses(self.dist, fake, self.root)
 
     def test_empty_text_stops_release(self) -> None:
@@ -337,6 +364,19 @@ class StagingTests(unittest.TestCase):
         self.assertTrue(stage.requires_corresponding_source("AGPL-3.0-only"))
         self.assertTrue(stage.requires_corresponding_source(""))
 
+    def test_pkgbase_from_desc_reads_base_section(self) -> None:
+        self.assertEqual(
+            stage.pkgbase_from_desc(
+                "%NAME%\nmingw-w64-ucrt-x86_64-gettext-runtime\n\n"
+                "%BASE%\nmingw-w64-gettext\n\n%DESC%\ntext\n"
+            ),
+            "mingw-w64-gettext",
+        )
+
+    def test_pkgbase_from_desc_absent_or_empty(self) -> None:
+        self.assertEqual(stage.pkgbase_from_desc("%NAME%\npackage\n"), "")
+        self.assertEqual(stage.pkgbase_from_desc("%BASE%\n\nmingw-w64-x\n"), "")
+
     def test_pacman_info_retains_raw_license_spelling(self) -> None:
         info = stage.parse_pacman_info(
             "Name            : package\n"
@@ -348,6 +388,115 @@ class StagingTests(unittest.TestCase):
         )
         self.assertEqual(info["Licenses"], "custom:MyLicense  BSD3 GPL2")
         self.assertEqual(info["Package Base"], "base")
+
+
+class PacmanMetadataTests(unittest.TestCase):
+    def _pacman(self, qi_output: str, desc: str = "") -> "stage.Pacman":
+        pacman = stage.Pacman()
+
+        def fake_run_exe(executable, arguments):
+            args = list(arguments)
+            if executable == "pacman" and args[0] == "-Q" and len(args) == 2:
+                out = "%s 51.0-1\n" % args[1]
+            elif executable == "pacman" and args[0] == "-Qi":
+                out = qi_output
+            elif executable == "pacman-conf":
+                out = "/var/lib/pacman/\n"
+            elif executable == "cat":
+                # Absent desc text models a local database read that fails.
+                return subprocess.CompletedProcess(
+                    args, 0 if desc else 1, stdout=desc, stderr=""
+                )
+            else:
+                out = ""
+            return subprocess.CompletedProcess(args, 0, stdout=out, stderr="")
+
+        pacman._run_exe = fake_run_exe  # type: ignore[assignment]
+        return pacman
+
+    QI_WITH_BASE = (
+        "Name            : mingw-w64-ucrt-x86_64-glib2\n"
+        "Version         : 51.0-1\n"
+        "Package Base    : mingw-w64-glib2\n"
+        "Licenses        : LGPL-2.1-or-later\n"
+    )
+    QI_NO_BASE = (
+        "Name            : mingw-w64-ucrt-x86_64-adwaita-icon-theme\n"
+        "Version         : 51.0-1\n"
+        "Licenses        : LGPL-3.0-or-later\n"
+    )
+    QI_SPLIT_NO_BASE = (
+        "Name            : mingw-w64-ucrt-x86_64-gettext-runtime\n"
+        "Version         : 51.0-1\n"
+        "Licenses        : GPL-3.0-or-later AND LGPL-2.1-or-later\n"
+    )
+    DESC_SPLIT_BASE = (
+        "%NAME%\n"
+        "mingw-w64-ucrt-x86_64-gettext-runtime\n"
+        "\n"
+        "%VERSION%\n"
+        "51.0-1\n"
+        "\n"
+        "%BASE%\n"
+        "mingw-w64-gettext\n"
+        "\n"
+        "%DESC%\n"
+        "GNU internationalization runtime library\n"
+    )
+
+    def test_uses_reported_package_base(self) -> None:
+        meta = self._pacman(self.QI_WITH_BASE).metadata(
+            "mingw-w64-ucrt-x86_64-glib2"
+        )
+        self.assertEqual(meta["base"], "mingw-w64-glib2")
+
+    def test_reads_split_package_base_from_local_database(self) -> None:
+        # pacman -Qi omits the base; a split package's name cannot be reduced to
+        # its base, so the local database %BASE% is authoritative.
+        meta = self._pacman(self.QI_SPLIT_NO_BASE, desc=self.DESC_SPLIT_BASE).metadata(
+            "mingw-w64-ucrt-x86_64-gettext-runtime"
+        )
+        self.assertEqual(meta["base"], "mingw-w64-gettext")
+
+    def test_derives_base_when_database_also_lacks_base(self) -> None:
+        # If the local database cannot be read either, fall back to the UCRT64
+        # naming convention (correct for non-split packages).
+        meta = self._pacman(self.QI_NO_BASE).metadata(
+            "mingw-w64-ucrt-x86_64-adwaita-icon-theme"
+        )
+        self.assertEqual(meta["base"], "mingw-w64-adwaita-icon-theme")
+
+
+class CanonicalLicenseTests(unittest.TestCase):
+    def test_resolves_common_copyleft_to_bundled_text(self) -> None:
+        resolved = stage.canonical_license_texts("LGPL-2.1-or-later")
+        self.assertEqual([name for _, name in resolved], ["LGPL-2.1-or-later.txt"])
+        self.assertTrue(resolved[0][0].is_file())
+
+    def test_strips_spdx_prefix(self) -> None:
+        resolved = stage.canonical_license_texts("spdx:LGPL-2.1-or-later")
+        self.assertEqual([name for _, name in resolved], ["LGPL-2.1-or-later.txt"])
+
+    def test_only_and_or_later_share_one_family_text(self) -> None:
+        only = stage.canonical_license_texts("GPL-3.0-only")
+        later = stage.canonical_license_texts("GPL-3.0-or-later")
+        self.assertEqual(only[0][0], later[0][0])
+
+    def test_permissive_and_custom_have_no_canonical_text(self) -> None:
+        self.assertEqual(stage.canonical_license_texts("MIT"), [])
+        self.assertEqual(stage.canonical_license_texts("custom:whatever"), [])
+
+    def test_empty_or_none_metadata(self) -> None:
+        self.assertEqual(stage.canonical_license_texts(""), [])
+        self.assertEqual(stage.canonical_license_texts("None"), [])
+
+    def test_expression_requires_every_license_bundled(self) -> None:
+        self.assertEqual(stage.canonical_license_texts("LGPL-2.1-or-later OR MIT"), [])
+        both = stage.canonical_license_texts("LGPL-2.1-or-later OR MPL-2.0")
+        self.assertEqual(
+            sorted(name for _, name in both),
+            ["LGPL-2.1-or-later.txt", "MPL-2.0.txt"],
+        )
 
 
 class SourceTests(unittest.TestCase):
@@ -568,30 +717,62 @@ class SourceTests(unittest.TestCase):
         with self.assertRaisesRegex(fetch.SourceError, "required source signature is missing"):
             self.run_fetch(no_network)
 
-    def test_gpg_uses_only_msys2_keyring_and_fails_closed(self) -> None:
+    def test_gpg_dearmors_keyring_then_verifies_and_fails_closed(self) -> None:
+        # The keyring is an MSYS path the function must never read with native
+        # Python; only gpg touches it, so no keyring file need exist here.
         archive = write(self.output / "archive.src.tar.zst", ZSTD_SOURCE)
         signature = write(self.output / "archive.src.tar.zst.sig", SIGNATURE)
-        success = subprocess.CompletedProcess([], 0, stdout=b"", stderr=b"")
-        with mock.patch.object(fetch.subprocess, "run", return_value=success) as run:
+        ok = subprocess.CompletedProcess([], 0, stdout=b"", stderr=b"")
+        with mock.patch.object(fetch.subprocess, "run", side_effect=[ok, ok]) as run:
             fetch.verify_archive_signature(archive, signature)
-        command = run.call_args.args[0]
+        self.assertEqual(run.call_count, 2)
+        dearmor_call = run.call_args_list[0]
+        verify_call = run.call_args_list[1]
+        dearmor_cmd = dearmor_call.args[0]
+        verify_cmd = verify_call.args[0]
+        self.assertIn("--dearmor", dearmor_cmd)
+        self.assertEqual(dearmor_cmd[-1], fetch.DEFAULT_KEYRING)
+        # gpg runs inside the temp dir and names the keyring relatively so an
+        # absolute Windows path is never handed to --keyring.
+        self.assertEqual(dearmor_cmd[dearmor_cmd.index("--output") + 1], "./msys2-keyring.gpg")
+        self.assertIsNotNone(dearmor_call.kwargs.get("cwd"))
         self.assertEqual(
-            command[1:7],
-            [
-                "--batch",
-                "--no-tty",
-                "--no-default-keyring",
-                "--keyring",
-                fetch.DEFAULT_KEYRING,
-                "--verify",
-            ],
+            verify_cmd[1:5], ["--batch", "--no-tty", "--no-default-keyring", "--keyring"]
         )
-        self.assertEqual(command[-2:], [str(signature), str(archive)])
+        self.assertEqual(verify_cmd[5], "./msys2-keyring.gpg")
+        self.assertIsNotNone(verify_call.kwargs.get("cwd"))
+        self.assertIn("--trust-model", verify_cmd)
+        self.assertIn("always", verify_cmd)
+        # gpg runs in the temp dir, so the operands must be absolute, not the
+        # caller's CWD-relative paths.
+        self.assertEqual(
+            verify_cmd[-3:],
+            ["--verify", os.path.abspath(str(signature)), os.path.abspath(str(archive))],
+        )
 
         failure = subprocess.CompletedProcess([], 2, stdout=b"", stderr=b"keyring unavailable")
-        with mock.patch.object(fetch.subprocess, "run", return_value=failure):
+        with mock.patch.object(fetch.subprocess, "run", side_effect=[ok, failure]):
             with self.assertRaisesRegex(fetch.SourceError, "keyring.*unavailable"):
                 fetch.verify_archive_signature(archive, signature)
+
+    def test_gpg_falls_back_to_keyring_directly_when_dearmor_fails(self) -> None:
+        archive = write(self.output / "archive.src.tar.zst", ZSTD_SOURCE)
+        signature = write(self.output / "archive.src.tar.zst.sig", SIGNATURE)
+        dearmor_fail = subprocess.CompletedProcess([], 2, stdout=b"", stderr=b"no valid OpenPGP data")
+        verify_ok = subprocess.CompletedProcess([], 0, stdout=b"", stderr=b"")
+        with mock.patch.object(
+            fetch.subprocess, "run", side_effect=[dearmor_fail, verify_ok]
+        ) as run:
+            fetch.verify_archive_signature(
+                archive, signature, keyring="/usr/share/pacman/keyrings/binary.gpg"
+            )
+        verify_cmd = run.call_args_list[1].args[0]
+        # An already-binary keyring (dearmor fails) is used directly.
+        self.assertEqual(verify_cmd[5], "/usr/share/pacman/keyrings/binary.gpg")
+        self.assertEqual(
+            verify_cmd[-3:],
+            ["--verify", os.path.abspath(str(signature)), os.path.abspath(str(archive))],
+        )
 
     def test_system_tar_extracts_exactly_one_srcinfo(self) -> None:
         archive = write(self.output / "archive.src.tar.zst", ZSTD_SOURCE)

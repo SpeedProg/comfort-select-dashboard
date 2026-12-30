@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -17,8 +18,10 @@ from package_windows import (  # noqa: E402
     is_api_contract,
     is_windows_system_path,
     parse_ntldd_output,
+    relativize_loader_paths,
     runtime_dependency_paths,
     validate_loaders_cache,
+    windows_system_dll_exists,
 )
 
 
@@ -118,6 +121,89 @@ class PathFilteringTest(unittest.TestCase):
                 [Dependency("libmissing.dll", None)], self.roots
             )
 
+    def test_windows_attestation_and_data_protection_dlls_are_ignored(self) -> None:
+        dependencies = [
+            Dependency("wtdccm.dll", None),
+            Dependency("PdmUtilities.dll", None),
+            Dependency("HvsiFileTrust.dll", None),
+            Dependency("WTDSENSOR.dll", None),
+            Dependency("wpaxholder.dll", None),
+            Dependency("AzureAttestManager.dll", None),
+            Dependency("AzureAttestNormal.dll", None),
+        ]
+        self.assertEqual(runtime_dependency_paths(dependencies, self.roots), [])
+
+    def test_unresolved_dll_present_in_system_directory_is_ignored(self) -> None:
+        present = {"newos.dll"}
+        self.assertEqual(
+            runtime_dependency_paths(
+                [Dependency("NewOS.dll", None)],
+                self.roots,
+                system_dll_present=lambda name: name.casefold() in present,
+            ),
+            [],
+        )
+
+    def test_unresolved_dll_absent_from_system_directory_still_fails(self) -> None:
+        with self.assertRaisesRegex(PackagingError, "libmissing.dll"):
+            runtime_dependency_paths(
+                [Dependency("libmissing.dll", None)],
+                self.roots,
+                system_dll_present=lambda name: False,
+            )
+
+    def test_unresolved_names_are_deduplicated_case_insensitively(self) -> None:
+        with self.assertRaises(PackagingError) as context:
+            runtime_dependency_paths(
+                [
+                    Dependency("libmissing.dll", None),
+                    Dependency("LibMissing.dll", None),
+                    Dependency("libmissing.dll", None),
+                ],
+                self.roots,
+            )
+        self.assertEqual(str(context.exception).count("libmissing.dll"), 1)
+
+    def test_staged_copy_is_preferred_over_build_tree_duplicate(self) -> None:
+        dist = r"C:\dist"
+        staged = dist + r"\libgio-2.0-0.dll"
+        original = self.prefix + r"\bin\libgio-2.0-0.dll"
+        # The final validation scan reports the same DLL inside dist (the staged
+        # copy) and at its build-tree origin; the staged copy must win whatever
+        # order ntldd lists them in.
+        for order in ([staged, original], [original, staged]):
+            with self.subTest(order=order):
+                self.assertEqual(
+                    runtime_dependency_paths(
+                        [Dependency("libgio-2.0-0.dll", path) for path in order],
+                        [dist],
+                    ),
+                    [staged],
+                )
+
+    def test_dependency_present_in_dist_is_accepted_despite_outside_resolution(
+        self,
+    ) -> None:
+        # Final validation: ntldd resolves a gdk-pixbuf loader's private chain
+        # to MINGW_PREFIX, but a copy is already staged in dist, so the package
+        # is self-contained and must pass.
+        self.assertEqual(
+            runtime_dependency_paths(
+                [Dependency("librsvg-2-2.dll", self.prefix + r"\bin\librsvg-2-2.dll")],
+                [r"C:\dist"],
+                allowed_basenames=frozenset({"librsvg-2-2.dll"}),
+            ),
+            [],
+        )
+
+    def test_dependency_absent_from_dist_is_still_rejected(self) -> None:
+        with self.assertRaisesRegex(PackagingError, "outside"):
+            runtime_dependency_paths(
+                [Dependency("libxml2-16.dll", self.prefix + r"\bin\libxml2-16.dll")],
+                [r"C:\dist"],
+                allowed_basenames=frozenset({"librsvg-2-2.dll"}),
+            )
+
     def test_outside_and_import_library_paths_fail(self) -> None:
         for path in (r"D:\other\foo.dll", self.prefix + r"\lib\foo.dll.a"):
             with self.subTest(path=path):
@@ -143,6 +229,34 @@ class PathFilteringTest(unittest.TestCase):
                 [Dependency("foo.dll", self.prefix + r"\bin\foo.dll")],
                 [r"C:\dist"],
             )
+
+
+class WindowsSystemDllExistenceTest(unittest.TestCase):
+    def test_file_in_system32_is_recognized_case_insensitively(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            system32 = Path(tmp) / "System32"
+            system32.mkdir()
+            (system32 / "wtdccm.dll").write_bytes(b"")
+            self.assertTrue(windows_system_dll_exists("WTDCCM.DLL", tmp))
+            self.assertTrue(windows_system_dll_exists("wtdccm.dll", tmp))
+            self.assertFalse(windows_system_dll_exists("absent.dll", tmp))
+
+    def test_syswow64_is_also_searched(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            syswow64 = Path(tmp) / "SysWOW64"
+            syswow64.mkdir()
+            (syswow64 / "AzureAttestManager.dll").write_bytes(b"")
+            self.assertTrue(windows_system_dll_exists("azureattestmanager.dll", tmp))
+
+    def test_non_dll_and_missing_root_are_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            system32 = Path(tmp) / "System32"
+            system32.mkdir()
+            (system32 / "foo.exe").write_bytes(b"")
+            self.assertFalse(windows_system_dll_exists("foo.exe", tmp))
+        self.assertFalse(
+            windows_system_dll_exists("anything.dll", str(Path(tmp) / "gone"))
+        )
 
 
 class DuplicateBasenameTest(unittest.TestCase):
@@ -209,6 +323,76 @@ class LoadersCacheValidationTest(unittest.TestCase):
         cache = self.VALID_CACHE.replace("pixbufloader_svg", "pixbufloader_png")
         with self.assertRaisesRegex(PackagingError, "pixbufloader_svg"):
             validate_loaders_cache(cache)
+
+    def test_loader_signature_resembling_a_path_is_accepted(self) -> None:
+        # The XPM loader's magic signature begins with "/" and its mask with a
+        # backslash; neither is a module path and both must pass validation.
+        cache = self.VALID_CACHE + (
+            '"/* XPM */" "" 100\n'
+            '"/*" "" 50\n'
+            '"MM\\\\*" "" 100\n'
+        )
+        validate_loaders_cache(cache)
+
+
+class RelativizeLoaderPathsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dist = Path(r"C:\dist")
+        self.loaders = [
+            self.dist / "lib" / "gdk-pixbuf-2.0" / "2.10.0" / "loaders" / name
+            for name in ("pixbufloader_png.dll", "pixbufloader_svg.dll")
+        ]
+
+    def _cache(self, png_path: str, svg_path: str) -> str:
+        return (
+            "# GdkPixbuf Image Loader Modules file\n"
+            "# Automatically generated file, do not edit\n"
+            "#\n"
+            f'"{png_path}"\n'
+            '"png" 5 "gdk-pixbuf" "PNG" "LGPL"\n'
+            '"image/png" ""\n'
+            '"png" ""\n'
+            "\n"
+            f'"{svg_path}"\n'
+            '"svg" 5 "gdk-pixbuf" "SVG" "LGPL"\n'
+            '"image/svg+xml" ""\n'
+            '"svg" "svgz" ""\n'
+            "\n"
+        )
+
+    def test_absolute_posix_paths_become_dist_relative(self) -> None:
+        cache = self._cache(
+            "/d/a/dist/lib/gdk-pixbuf-2.0/2.10.0/loaders/pixbufloader_png.dll",
+            "/d/a/dist/lib/gdk-pixbuf-2.0/2.10.0/loaders/pixbufloader_svg.dll",
+        )
+        result = relativize_loader_paths(cache, self.loaders, self.dist)
+        self.assertIn(
+            '"lib/gdk-pixbuf-2.0/2.10.0/loaders/pixbufloader_svg.dll"', result
+        )
+        self.assertNotIn("/d/a/dist", result)
+        # Attribute lines and comments are preserved verbatim.
+        self.assertIn('"png" 5 "gdk-pixbuf" "PNG" "LGPL"', result)
+        self.assertIn("# GdkPixbuf Image Loader Modules file", result)
+        validate_loaders_cache(result)
+
+    def test_absolute_windows_and_escaped_backslash_paths(self) -> None:
+        cache = self._cache(
+            r"D:/dist/lib/gdk-pixbuf-2.0/2.10.0/loaders/pixbufloader_png.dll",
+            r"C:\\dist\\lib\\gdk-pixbuf-2.0\\2.10.0\\loaders\\pixbufloader_svg.dll",
+        )
+        result = relativize_loader_paths(cache, self.loaders, self.dist)
+        validate_loaders_cache(result)
+        self.assertIn(
+            '"lib/gdk-pixbuf-2.0/2.10.0/loaders/pixbufloader_png.dll"', result
+        )
+
+    def test_unknown_module_basename_fails(self) -> None:
+        cache = self._cache(
+            "lib/loaders/pixbufloader_png.dll",
+            "lib/loaders/pixbufloader_tiff.dll",
+        )
+        with self.assertRaisesRegex(PackagingError, "pixbufloader_tiff.dll"):
+            relativize_loader_paths(cache, self.loaders, self.dist)
 
 
 if __name__ == "__main__":
