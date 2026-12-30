@@ -66,7 +66,7 @@ staged separately for the release source archive.
 
 ## Releasing
 The dashboard version is defined in `CMakeLists.txt` (`project(ComfortSelectDashboard VERSION 1.0.0)`).
-After the Linux, Windows, and Flatpak builds and the Windows clean-runner smoke test pass, tag the
+After the Linux, Windows, and Flatpak builds and the Windows and Flatpak startup tests pass, tag the
 release:
 
 ```bash

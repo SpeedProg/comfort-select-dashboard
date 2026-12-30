@@ -229,11 +229,15 @@ jobs:
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: comfort-select-dashboard.flatpak
+          # Uploaded below, once the bundle has been started successfully.
+          upload-artifact: false
           manifest-path: de.speedprog.comfort-select-dashboard.yml
           # The action falls back to the newest cache whose key starts with
           # "flatpak-builder-x86_64", so keep that prefix. The commit suffix
           # saves a fresh cache each time, which also picks up SDK updates.
           cache-key: flatpak-builder-x86_64-${{ github.sha }}
+      - name: Test Flatpak Startup
+        run: python3 tools/smoke_test_flatpak.py comfort-select-dashboard.flatpak
       - name: Upload Flatpak Artifact
         uses: actions/upload-artifact@v7
         with:

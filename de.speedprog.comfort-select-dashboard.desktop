@@ -6,4 +6,4 @@ Comment=Synchronize and track Comfort Select scale data
 Exec=comfort_select_dashboard
 Icon=de.speedprog.comfort-select-dashboard
 Terminal=false
-Categories=Health;Utility;
+Categories=Utility;

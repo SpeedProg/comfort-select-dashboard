@@ -95,6 +95,10 @@ MSYS2 or Conan directories. Release builds package `dist-sources` as
 `comfort-select-dashboard-<version>-sources.tar.xz`; the existing release `SHA256SUMS` includes this
 archive alongside the binary archives and Flatpak bundle.
 
+The Flatpak job runs `tools/smoke_test_flatpak.py`, which installs the bundle, starts it on a virtual
+display and requires its main window to open and stay open for 15 seconds before the bundle is
+uploaded. It installs system-wide, so run it in the CI container rather than on your own system.
+
 ## Tests & Quality checks
 
 ### Unit Tests
@@ -116,14 +120,6 @@ cmake --build build/Release --target format
 To run static analysis (clang-tidy):
 ```bash
 cmake --build build/Release --target lint
-```
-
-### Fuzzing
-To test the USB packet parser against corrupt data:
-```bash
-cmake --preset conan-release -DBUILD_FUZZERS=ON
-cmake --build build/Release --target libscale_fuzzer
-./build/Release/libscale_fuzzer
 ```
 
 ## Privacy & Security
