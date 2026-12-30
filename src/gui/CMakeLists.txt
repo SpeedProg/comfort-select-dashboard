@@ -6,6 +6,7 @@ set(GUI_SOURCES
     settings.cpp
     history_row.cpp
     dashboard_view_model.cpp
+    usb_access.cpp
 )
 
 add_executable(comfort_select_dashboard ${GUI_SOURCES})

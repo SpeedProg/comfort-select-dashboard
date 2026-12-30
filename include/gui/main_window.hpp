@@ -119,6 +119,12 @@ class MainWindow : public Gtk::ApplicationWindow {
 
    private:
     void on_sync_clicked();
+    void start_sync();
+    /**
+     * @brief Reports a failed sync, with help if the system does not allow access to the scale.
+     * @param result The failed result.
+     */
+    void show_sync_failure(const SyncResult& result);
     void on_sync_complete(const SyncResult& result);
     void on_user_selected(Gtk::ListBoxRow* row);
     void refresh_user_list();
@@ -192,6 +198,7 @@ class MainWindow : public Gtk::ApplicationWindow {
     Glib::Dispatcher m_hotplug_dispatcher;
     Glib::Dispatcher m_sync_complete_dispatcher;
     SyncResult m_last_sync_result;
+    bool m_sync_requested_by_user = false;
 
     Glib::RefPtr<Gtk::Builder> m_builder;
 

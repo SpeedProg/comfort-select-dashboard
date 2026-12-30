@@ -154,3 +154,9 @@ install(FILES resources/de.speedprog.comfort-select-dashboard.svg
 # Install AppStream Metainfo
 install(FILES resources/de.speedprog.comfort-select-dashboard.metainfo.xml
         DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/metainfo)
+
+# Install the udev rule that gives the logged-in user access to the scale
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    install(FILES resources/70-comfort-select-scale.rules
+            DESTINATION lib/udev/rules.d)
+endif()

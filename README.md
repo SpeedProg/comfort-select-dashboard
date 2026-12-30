@@ -1,6 +1,6 @@
 # Comfort Select Dashboard
 
-A desktop app (built with C++ and GTKmm 4) to sync and display measurements from the Comfort Select Comfort Select scale.
+A desktop app (built with C++ and GTKmm 4) to sync and display measurements from the Comfort Select scale.
 
 ## Getting Started
 
@@ -13,6 +13,19 @@ To fix this:
 4. Pick the `SOEHNLE - Comfort Select` device.
 5. Set the target driver to `WinUSB` and click **Replace Driver**.
 
+### Linux USB permissions
+By default, Linux only lets the administrator access the scale. If syncing reports that you have no
+permission, add a rule for it and then plug the scale in again:
+
+```bash
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="222d", ATTR{idProduct}=="0001", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-comfort-select-scale.rules
+sudo udevadm control --reload-rules
+```
+
+The rule only covers this scale and applies to the user logged in at the computer. To remove it, delete
+the file and reload the rules again. Packages made with `cmake --install` include the same rule.
+
+### Building from source
 The dashboard depends on [`libscale`](https://github.com/SpeedProg/libscale), which is consumed as
 a local Conan package. The `libscale/` directory is a gitignored clone of the public repository,
 at the release that `conanfile.py` requires. Fetch it before building the app, and again when that
