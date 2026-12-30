@@ -54,6 +54,7 @@
 #include "gui/history_row.hpp"
 #include "gui/metrics.hpp"
 #include "gui/settings.hpp"
+#include "gui/usb_access.hpp"
 #include "libscale/exporter.hpp"
 #include "libscale/manager.hpp"
 #include "libscale/types.hpp"
@@ -362,6 +363,11 @@ void MainWindow::update_range_button_selection(int days) {
 }
 
 void MainWindow::on_sync_clicked() {
+    m_sync_requested_by_user = true;
+    start_sync();
+}
+
+void MainWindow::start_sync() {
     m_status_label->set_text("Syncing...");
     m_sync_button->set_sensitive(false);
 
@@ -381,7 +387,7 @@ void MainWindow::on_sync_clicked() {
 void MainWindow::on_sync_complete(const SyncResult& result) {
     m_sync_button->set_sensitive(true);
     if (!result.success) {
-        m_status_label->set_text("Error: " + result.error_message);
+        show_sync_failure(result);
         return;
     }
 
@@ -391,6 +397,31 @@ void MainWindow::on_sync_complete(const SyncResult& result) {
     });
     if (prepared) {
         prompt_next_user_reconciliation();
+    }
+}
+
+void MainWindow::show_sync_failure(const SyncResult& result) {
+    spdlog::warn("Sync failed: {}", result.error_message);
+    switch (check_usb_access()) {
+        case UsbAccess::Denied:
+            m_status_label->set_text("No permission to use the scale");
+            // A sync that started on its own must not interrupt the user with a dialog.
+            if (m_sync_requested_by_user) {
+                show_error_dialog(
+                    "No Permission to Use the Scale",
+                    "The scale is connected, but your user account may not access it.\n\n"
+                    "Add the USB access rule and plug the scale in again. The commands are in the "
+                    "README under \"Linux USB permissions\":\n"
+                    "https://github.com/SpeedProg/comfort-select-dashboard#linux-usb-permissions");
+            }
+            break;
+        case UsbAccess::NoDevice:
+            m_status_label->set_text("No scale found");
+            break;
+        case UsbAccess::Granted:
+        case UsbAccess::Unknown:
+            m_status_label->set_text("Error: " + result.error_message);
+            break;
     }
 }
 
@@ -499,7 +530,8 @@ void MainWindow::on_bind_list_item(const Glib::RefPtr<Gtk::ListItem>& list_item)
 void MainWindow::on_device_arrived() {
     m_status_label->set_text("Scale detected!");
     if (m_sync_button->get_sensitive()) {
-        on_sync_clicked();
+        m_sync_requested_by_user = false;
+        start_sync();
     }
 }
 

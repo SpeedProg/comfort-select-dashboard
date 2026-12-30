@@ -14,8 +14,10 @@ add_executable(gui_tests
     test_dashboard_view_model.cpp
     test_settings.cpp
     test_unavailable_scale_device.cpp
+    test_usb_access.cpp
     ${CMAKE_SOURCE_DIR}/src/gui/dashboard_view_model.cpp
     ${CMAKE_SOURCE_DIR}/src/gui/settings.cpp
+    ${CMAKE_SOURCE_DIR}/src/gui/usb_access.cpp
 )
 dashboard_enable_warnings(gui_tests)
 
