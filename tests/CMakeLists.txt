@@ -13,6 +13,7 @@ pkg_check_modules(SIGCPP REQUIRED sigc++-3.0)
 add_executable(gui_tests
     test_dashboard_view_model.cpp
     test_settings.cpp
+    test_unavailable_scale_device.cpp
     ${CMAKE_SOURCE_DIR}/src/gui/dashboard_view_model.cpp
     ${CMAKE_SOURCE_DIR}/src/gui/settings.cpp
 )

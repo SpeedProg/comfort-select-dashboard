@@ -14,6 +14,7 @@
 
 #include "gui/main_window.hpp"
 #include "gui/settings.hpp"
+#include "gui/unavailable_scale_device.hpp"
 #include "libscale/database_impl.hpp"
 #include "libscale/device.hpp"
 #include "libscale/manager.hpp"
@@ -22,6 +23,19 @@
 static constexpr int log_max_size = 1024 * 1024 * 5;
 static constexpr int log_max_files = 3;
 static constexpr int dir_perms = 0700;
+
+namespace {
+// Without usable USB support the stored data must still be accessible, so only syncing is lost.
+auto create_scale_device() -> std::unique_ptr<libscale::IScaleDevice> {
+    try {
+        return libscale::ScaleProviderFactory::create(
+            libscale::ScaleProviderFactory::ProviderType::UsbComfortSelect);
+    } catch (const std::exception& error) {
+        spdlog::warn("USB is unavailable, syncing is disabled: {}", error.what());
+        return std::make_unique<comfort_select::UnavailableScaleDevice>();
+    }
+}
+}  // namespace
 
 auto main(int argc, char* argv[]) -> int {
     // Single-instance behavior is keyed on the application ID, which must match the Flatpak,
@@ -67,9 +81,7 @@ auto main(int argc, char* argv[]) -> int {
                     std::filesystem::perm_options::replace);
             }
 
-            static std::unique_ptr<libscale::IScaleDevice> device =
-                libscale::ScaleProviderFactory::create(
-                    libscale::ScaleProviderFactory::ProviderType::UsbComfortSelect);
+            static std::unique_ptr<libscale::IScaleDevice> device = create_scale_device();
             static libscale::HealthManager manager(db_manager, *device);
 
             static comfort_select::JsonSettingsManager settings;
