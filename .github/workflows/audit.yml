@@ -25,13 +25,9 @@ jobs:
       run: pip install conan
     - name: Conan Profile
       run: conan profile detect --force
-    - name: Checkout libscale
-      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      with:
-        persist-credentials: false
-        repository: SpeedProg/libscale
-        ref: v0.1.2
-        path: libscale
+    - name: Fetch libscale
+      # The release tag that conanfile.py requires.
+      run: python3 tools/fetch_libscale.py
     - name: Export libscale Recipe
       run: conan export libscale
     - name: Scan Dependencies

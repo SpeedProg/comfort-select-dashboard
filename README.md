@@ -15,11 +15,11 @@ To fix this:
 
 The dashboard depends on [`libscale`](https://github.com/SpeedProg/libscale), which is consumed as
 a local Conan package. The `libscale/` directory is a gitignored clone of the public repository,
-pinned to the release tag matching `requires("libscale/<version>")` in `conanfile.py`. Clone it
-once per machine before building the app:
+at the release that `conanfile.py` requires. Fetch it before building the app, and again when that
+version changes:
 
 ```bash
-git clone --branch v0.1.2 https://github.com/SpeedProg/libscale.git libscale
+python3 tools/fetch_libscale.py
 ```
 
 ### Quick Build (Linux)
@@ -65,20 +65,22 @@ also contains a source-offer manifest, while corresponding sources for copyleft 
 staged separately for the release source archive.
 
 ## Releasing
-The dashboard version is defined in `CMakeLists.txt` (`project(ComfortSelectDashboard VERSION 1.0.0)`).
+Set the new version in `CMakeLists.txt` (`project(ComfortSelectDashboard VERSION X.Y.Z)`) and add its
+release notes at the top of `<releases>` in
+`resources/de.speedprog.comfort-select-dashboard.metainfo.xml`. CI fails if the two disagree.
 After the Linux, Windows, and Flatpak builds and the Windows and Flatpak startup tests pass, tag the
 release:
 
 ```bash
-git tag v1.0.0
-git push origin-github v1.0.0
+git tag vX.Y.Z
+git push origin-github vX.Y.Z
 ```
 
 The tag build verifies that the tag matches the project version, then drafts a GitHub Release with
-`comfort-select-dashboard-1.0.0-linux-x86_64.tar.xz`,
-`comfort-select-dashboard-1.0.0-windows-x86_64.zip`,
-`comfort-select-dashboard-1.0.0-sources.tar.xz`, and
-`comfort-select-dashboard-1.0.0.flatpak`. The source archive contains the corresponding sources for
+`comfort-select-dashboard-X.Y.Z-linux-x86_64.tar.xz`,
+`comfort-select-dashboard-X.Y.Z-windows-x86_64.zip`,
+`comfort-select-dashboard-X.Y.Z-sources.tar.xz`, and
+`comfort-select-dashboard-X.Y.Z.flatpak`. The source archive contains the corresponding sources for
 copyleft dependencies identified by the source-offer manifest. `SHA256SUMS` covers all of these
 archives and the Flatpak bundle. Review the draft and publish it manually.
 

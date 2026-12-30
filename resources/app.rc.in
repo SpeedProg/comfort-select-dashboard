@@ -1,10 +1,10 @@
 #include <windows.h>
 
-IDI_ICON1 ICON "resources/app.ico"
+IDI_ICON1 ICON "@CMAKE_SOURCE_DIR@/resources/app.ico"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
 BEGIN
     BLOCK "StringFileInfo"
     BEGIN
@@ -12,12 +12,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Comfort Select Utility"
             VALUE "FileDescription", "Comfort Select Dashboard"
-            VALUE "FileVersion", "1.0.0.0"
+            VALUE "FileVersion", "@PROJECT_VERSION@.0"
             VALUE "InternalName", "comfort_select_dashboard"
             VALUE "LegalCopyright", "Copyright (C) 2023"
             VALUE "OriginalFilename", "comfort_select_dashboard.exe"
             VALUE "ProductName", "Comfort Select Dashboard"
-            VALUE "ProductVersion", "1.0.0.0"
+            VALUE "ProductVersion", "@PROJECT_VERSION@.0"
         END
     END
     BLOCK "VarFileInfo"

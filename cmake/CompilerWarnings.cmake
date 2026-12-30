@@ -6,7 +6,7 @@ function(dashboard_enable_warnings target)
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         return()
     endif()
-    target_compile_options(${target} PRIVATE
+    set(warnings
         -Wall
         -Wextra
         -Wpedantic
@@ -16,7 +16,9 @@ function(dashboard_enable_warnings target)
         -Wnon-virtual-dtor
         -Wold-style-cast
     )
+    # Windows resource files are compiled in the same target, without these flags.
+    target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${warnings}>")
     if(DASHBOARD_WARNINGS_AS_ERRORS)
-        target_compile_options(${target} PRIVATE -Werror)
+        target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Werror>)
     endif()
 endfunction()
