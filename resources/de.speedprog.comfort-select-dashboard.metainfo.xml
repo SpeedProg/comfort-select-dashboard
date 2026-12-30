@@ -25,6 +25,15 @@
   <launchable type="desktop-id">de.speedprog.comfort-select-dashboard.desktop</launchable>
   
   <releases>
+    <release version="1.0.1" date="2026-12-30">
+      <description>
+        <p>Helps Linux users who are not allowed to access the scale.</p>
+        <ul>
+          <li>A failed sync now says whether the scale is missing or access to it is denied</li>
+          <li>If access is denied, the app links to instructions for allowing it</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-30">
       <description>
         <p>Initial release of the Comfort Select Dashboard.</p>
