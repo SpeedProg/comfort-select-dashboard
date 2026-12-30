@@ -41,7 +41,7 @@ jobs:
       with:
         persist-credentials: false
         repository: SpeedProg/libscale
-        ref: v0.1.1
+        ref: v0.1.2
         path: libscale
     - name: Create libscale Package
       # libscale comes from its public repository, pinned to the release tag that
@@ -107,7 +107,7 @@ jobs:
       with:
         persist-credentials: false
         repository: SpeedProg/libscale
-        ref: v0.1.1
+        ref: v0.1.2
         path: libscale
     - name: Build with Warnings as Errors
       id: build
@@ -151,7 +151,7 @@ jobs:
       with:
         persist-credentials: false
         repository: SpeedProg/libscale
-        ref: v0.1.1
+        ref: v0.1.2
         path: libscale
     - name: Build and Test with AddressSanitizer and UBSan
       # libscale is a prebuilt package here; its own CI runs it under sanitizers.
@@ -215,7 +215,7 @@ jobs:
       with:
         persist-credentials: false
         repository: SpeedProg/libscale
-        ref: v0.1.1
+        ref: v0.1.2
         path: libscale
 
     - name: Create libscale Package

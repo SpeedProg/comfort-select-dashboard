@@ -30,7 +30,7 @@ the app (and re-create it whenever the library changes). The library source is a
 of the public repository (https://github.com/SpeedProg/libscale), pinned to the release tag
 matching `requires("libscale/<version>")` in `conanfile.py`:
 ```bash
-git clone --branch v0.1.1 https://github.com/SpeedProg/libscale.git libscale
+git clone --branch v0.1.2 https://github.com/SpeedProg/libscale.git libscale
 ```
 ```bash
 uv run conan create libscale --build=missing -s build_type=Release
