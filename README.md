@@ -19,7 +19,7 @@ pinned to the release tag matching `requires("libscale/<version>")` in `conanfil
 once per machine before building the app:
 
 ```bash
-git clone --branch v0.1.1 https://github.com/SpeedProg/libscale.git libscale
+git clone --branch v0.1.2 https://github.com/SpeedProg/libscale.git libscale
 ```
 
 ### Quick Build (Linux)

@@ -36,7 +36,7 @@ jobs:
       # Step 4: Fetch libscale from its public repository, pinned to the release tag
       # matching requires("libscale/<version>") in conanfile.py, then create the package.
       - name: Checkout libscale
-        run: git clone --depth 1 --branch v0.1.1 https://github.com/SpeedProg/libscale.git libscale
+        run: git clone --depth 1 --branch v0.1.2 https://github.com/SpeedProg/libscale.git libscale
       - name: Create libscale Package
         run: |
           conan create libscale --build=missing -s build_type=Release

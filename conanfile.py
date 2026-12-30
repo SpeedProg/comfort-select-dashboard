@@ -11,8 +11,8 @@ class ComfortSelectDashboardRecipe(ConanFile):
         # Its pinned clone lives in libscale/ (see .gitignore); create the package
         # first with:
         #   conan create libscale --build=missing -s build_type=Release
-        self.requires("libscale/0.1.1")
-        self.requires("spdlog/1.12.0")
+        self.requires("libscale/0.1.2")
+        self.requires("spdlog/1.17.0")
         self.requires("nlohmann_json/3.11.2")
         self.requires("gtest/1.14.0")
 

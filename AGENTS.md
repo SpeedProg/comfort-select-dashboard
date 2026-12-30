@@ -5,8 +5,8 @@ Comfort Select USB scale via libusb and stores data in SQLite. Conan 2 supplies 
 GTKmm 4 / sigc++-3.0 / fontconfig come from system pkg-config.
 
 `libscale/` is a gitignored clone of the public repository (https://github.com/SpeedProg/libscale),
-pinned to the release tag matching `requires("libscale/0.1.1")` in `conanfile.py`. The dashboard
-consumes it as a local Conan package (`conan create libscale` → `requires("libscale/0.1.1")` →
+pinned to the release tag matching `requires("libscale/0.1.2")` in `conanfile.py`. The dashboard
+consumes it as a local Conan package (`conan create libscale` → `requires("libscale/0.1.2")` →
 `find_package(libscale)`).
 
 ## Build & verify (commands verified on Linux)
@@ -105,7 +105,7 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
   SQLite serializers and the `libscaleConfig.cmake.in` package template also live under
   `libscale/src` and `libscale/cmake`. Public headers include no third-party dependency (no
   libusb/sigc++/GTKmm), so the library installs and is consumed on its own.
-  The recipe `libscale/conanfile.py` carries the version (currently `0.1.1`) and must stay in sync
+  The recipe `libscale/conanfile.py` carries the version (currently `0.1.2`) and must stay in sync
   with `project(libscale VERSION ...)` in `libscale/CMakeLists.txt` and the dashboard's
   `requires("libscale/<version>")`.
 - `include/gui` + `src/gui` → GTKmm app. `MainWindow` binds widgets by ID from `ui/main_window.ui`

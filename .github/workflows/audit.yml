@@ -30,7 +30,7 @@ jobs:
       with:
         persist-credentials: false
         repository: SpeedProg/libscale
-        ref: v0.1.1
+        ref: v0.1.2
         path: libscale
     - name: Export libscale Recipe
       run: conan export libscale

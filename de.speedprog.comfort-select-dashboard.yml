@@ -21,8 +21,8 @@ modules:
       - --disable-udev
     sources:
       - type: archive
-        url: https://github.com/libusb/libusb/releases/download/v1.0.26/libusb-1.0.26.tar.bz2
-        sha256: 12ce7a61fc9854d1d2a1ffe095f7b5fac19ddba095c259e6067a46500381b5a5
+        url: https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2
+        sha256: fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf
 
   - name: fmt
     buildsystem: cmake-ninja
@@ -30,8 +30,8 @@ modules:
       - -DFMT_TEST=OFF
     sources:
       - type: archive
-        url: https://github.com/fmtlib/fmt/releases/download/10.2.1/fmt-10.2.1.zip
-        sha256: 312151a2d13c8327f5c9c586ac6cf7cddc1658e8f53edae0ec56509c8fa516c9
+        url: https://github.com/fmtlib/fmt/releases/download/12.1.0/fmt-12.1.0.zip
+        sha256: 695fd197fa5aff8fc67b5f2bbc110490a875cdf7a41686ac8512fb480fa8ada7
 
   - name: spdlog
     buildsystem: cmake-ninja
@@ -39,8 +39,8 @@ modules:
       - -DSPDLOG_FMT_EXTERNAL=ON
     sources:
       - type: archive
-        url: https://github.com/gabime/spdlog/archive/refs/tags/v1.12.0.tar.gz
-        sha256: 4dccf2d10f410c1e2feaff89966bfc49a1abb29ef6f08246335b110e001e09a9
+        url: https://github.com/gabime/spdlog/archive/refs/tags/v1.17.0.tar.gz
+        sha256: d8862955c6d74e5846b3f580b1605d2428b11d97a410d86e2fb13e857cd3a744
 
   - name: nlohmann_json
     buildsystem: cmake-ninja
@@ -126,8 +126,8 @@ modules:
     sources:
       - type: git
         url: https://github.com/SpeedProg/libscale.git
-        tag: v0.1.1
-        commit: dcdb167dce430fdcc4ae2d72685098102f08e05c
+        tag: v0.1.2
+        commit: 514fef86e0427ea7f4ff57e50f8975fc5ba61c84
 
   - name: comfort-select-dashboard
     buildsystem: cmake-ninja
