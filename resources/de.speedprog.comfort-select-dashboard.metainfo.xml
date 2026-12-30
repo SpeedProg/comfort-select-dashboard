@@ -18,6 +18,10 @@
     </p>
   </description>
   
+  <url type="homepage">https://github.com/SpeedProg/comfort-select-dashboard</url>
+
+  <content_rating type="oars-1.1"/>
+
   <launchable type="desktop-id">de.speedprog.comfort-select-dashboard.desktop</launchable>
   
   <releases>

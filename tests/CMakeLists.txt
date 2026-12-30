@@ -17,6 +17,7 @@ add_executable(gui_tests
     ${CMAKE_SOURCE_DIR}/src/gui/dashboard_view_model.cpp
     ${CMAKE_SOURCE_DIR}/src/gui/settings.cpp
 )
+dashboard_enable_warnings(gui_tests)
 
 target_link_libraries(gui_tests PRIVATE 
     libscale::libscale
@@ -37,6 +38,7 @@ target_include_directories(gui_tests SYSTEM PRIVATE
 add_test(NAME gui_tests COMMAND gui_tests)
 
 add_executable(scale_cli_smoke_test cli_smoke_test.cpp)
+dashboard_enable_warnings(scale_cli_smoke_test)
 target_link_libraries(scale_cli_smoke_test PRIVATE libscale::libscale)
 target_include_directories(scale_cli_smoke_test PRIVATE ${CMAKE_SOURCE_DIR}/include)
 add_test(NAME cli_smoke_test COMMAND scale_cli_smoke_test)

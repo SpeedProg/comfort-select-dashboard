@@ -12,6 +12,7 @@ if(DASHBOARD_USE_LLD AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 include(GNUInstallDirs)
+include(cmake/CompilerWarnings.cmake)
 
 # Windows: Omit non-essential API headers (like legacy Winsock 1) to prevent conflicts with Winsock 2
 if(WIN32)
@@ -51,7 +52,7 @@ endif()
 # Clang-Tidy & Clang-Format integration
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_program(CLANG_TIDY_EXE NAMES "clang-tidy")
-find_program(RUN_CLANG_TIDY_EXE NAMES "run-clang-tidy")
+find_program(RUN_CLANG_TIDY_EXE NAMES "run-clang-tidy" "run-clang-tidy.py")
 find_program(CLANG_FORMAT_EXE NAMES "clang-format")
 
 
@@ -71,12 +72,20 @@ if(CLANG_FORMAT_EXE)
         COMMAND ${CLANG_FORMAT_EXE} -i ${ALL_SOURCE_FILES} ${ALL_HEADER_FILES}
         COMMENT "Applying clang-format to all source and header files..."
     )
+    add_custom_target(format-check
+        COMMAND ${CLANG_FORMAT_EXE} --dry-run --Werror ${ALL_SOURCE_FILES} ${ALL_HEADER_FILES}
+        COMMENT "Checking formatting without changing files..."
+    )
 endif()
 
 if(RUN_CLANG_TIDY_EXE AND NOT WIN32)
     add_custom_target(lint
         COMMAND ${RUN_CLANG_TIDY_EXE} -fix -quiet -p ${CMAKE_BINARY_DIR} ${ALL_SOURCE_FILES}
         COMMENT "Running clang-tidy static analysis in parallel..."
+    )
+    add_custom_target(lint-check
+        COMMAND ${RUN_CLANG_TIDY_EXE} -quiet -p ${CMAKE_BINARY_DIR} ${ALL_SOURCE_FILES}
+        COMMENT "Running clang-tidy without changing files..."
     )
 endif()
 
