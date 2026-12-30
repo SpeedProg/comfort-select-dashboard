@@ -60,9 +60,9 @@ auto main(int argc, char* argv[]) -> int {
                                          std::filesystem::perm_options::replace);
 
             // Initialize Logging
-            auto file_sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
+            auto const file_sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
                 data_dir + "/app.log", log_max_size, log_max_files);
-            auto logger = std::make_shared<spdlog::logger>("libscale", file_sink);
+            auto const logger = std::make_shared<spdlog::logger>("libscale", file_sink);
             spdlog::set_default_logger(logger);
             spdlog::info("Application starting...");
 

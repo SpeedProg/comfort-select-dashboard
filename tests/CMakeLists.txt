@@ -28,6 +28,9 @@ target_link_libraries(gui_tests PRIVATE
 
 target_include_directories(gui_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/include
+)
+
+target_include_directories(gui_tests SYSTEM PRIVATE
     ${SIGCPP_INCLUDE_DIRS}
 )
 

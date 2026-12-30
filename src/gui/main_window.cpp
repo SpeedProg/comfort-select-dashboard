@@ -100,10 +100,11 @@ auto find_resource(const std::filesystem::path& rel_path) -> std::string {
         "../../src/gui",
         "ui",
         "../ui",
-        "../../ui"};
+        "../../ui",
+    };
 
     for (const auto& root : search_roots) {
-        auto full_path = root / rel_path;
+        auto const full_path = root / rel_path;
         if (std::filesystem::exists(full_path)) {
             return std::filesystem::absolute(full_path).string();
         }
@@ -201,13 +202,13 @@ MainWindow::MainWindow(
 
     set_name("main_window");
 
-    auto settings = Gtk::Settings::get_default();
+    auto const settings = Gtk::Settings::get_default();
     if (settings) {
         settings->property_gtk_application_prefer_dark_theme().set_value(true);
     }
 
     // Load CSS
-    auto css_provider = Gtk::CssProvider::create();
+    auto const css_provider = Gtk::CssProvider::create();
     auto css_path = find_resource("style.css");
     if (css_path.empty()) {
         spdlog::warn("Could not locate style.css in any search path; continuing without styling.");
@@ -243,12 +244,12 @@ MainWindow::~MainWindow() {
 
 auto MainWindow::create(HealthManager& manager, ISettingsManager& settings_manager,
                         libscale::IScaleDevice& device) -> MainWindow* {
-    auto ui_path = find_resource("main_window.ui");
+    auto const ui_path = find_resource("main_window.ui");
     if (ui_path.empty()) {
         throw std::runtime_error("Could not find main_window.ui in any of the search paths.");
     }
 
-    auto builder = Gtk::Builder::create_from_file(ui_path);
+    auto const builder = Gtk::Builder::create_from_file(ui_path);
     return Gtk::Builder::get_widget_derived<MainWindow>(builder, "main_window", manager,
                                                         settings_manager, device);
 }
@@ -260,7 +261,7 @@ void MainWindow::on_view_model_changed() {
 void MainWindow::refresh_dashboard(bool rebuild_history) {
     const auto& filtered = m_view_model.get_filtered_data();
 
-    auto update_label = [](Gtk::Label* label, double val, const std::string& unit) -> void {
+    auto const update_label = [](Gtk::Label* label, double val, const std::string& unit) -> void {
         label->set_text(std::format("{:.1f}{}", val, unit));
     };
 
@@ -307,8 +308,8 @@ void MainWindow::refresh_dashboard(bool rebuild_history) {
     m_spark_water->set_data(filtered);
     m_spark_muscle->set_data(filtered);
 
-    auto update_card_selection = [this](Gtk::Button* card, MetricType type,
-                                        const std::string& type_name) -> void {
+    auto const update_card_selection = [this](Gtk::Button* card, MetricType type,
+                                              const std::string& type_name) -> void {
         card->remove_css_class("selected");
         card->remove_css_class(type_name);
 
@@ -425,14 +426,14 @@ void MainWindow::refresh_user_list() {
     if (!m_users.empty()) {
         int index_to_select = 0;
         if (m_current_user) {
-            auto user_it = find_current_user_iterator();
+            auto const user_it = find_current_user_iterator();
             if (user_it != m_users.end()) {
                 index_to_select = static_cast<int>(std::distance(m_users.cbegin(), user_it));
             }
         } else {
             int const last_user_id = m_settings.get_last_user_id();
-            auto const last_user_it =
-                std::ranges::find_if(m_users, [last_user_id](const UserProfile& user_profile) {
+            auto const last_user_it = std::ranges::find_if(
+                m_users, [last_user_id](const UserProfile& user_profile) -> bool {
                     return user_profile.id == last_user_id;
                 });
             if (last_user_it != m_users.end()) {
@@ -476,7 +477,7 @@ void MainWindow::on_metric_clicked(MetricType type) {
 void MainWindow::setup_history_list() {
     m_history_model = Gio::ListStore<MeasurementObject>::create();
     m_history_list->set_model(Gtk::NoSelection::create(m_history_model));
-    auto factory = Gtk::SignalListItemFactory::create();
+    auto const factory = Gtk::SignalListItemFactory::create();
     factory->signal_setup().connect(&MainWindow::on_setup_list_item);
     factory->signal_bind().connect(sigc::mem_fun(*this, &MainWindow::on_bind_list_item));
     m_history_list->set_factory(factory);
@@ -487,7 +488,7 @@ void MainWindow::on_setup_list_item(const Glib::RefPtr<Gtk::ListItem>& list_item
 }
 
 void MainWindow::on_bind_list_item(const Glib::RefPtr<Gtk::ListItem>& list_item) {
-    auto row_obj = std::dynamic_pointer_cast<MeasurementObject>(list_item->get_item());
+    auto const row_obj = std::dynamic_pointer_cast<MeasurementObject>(list_item->get_item());
     auto* row_widget = dynamic_cast<HistoryRow*>(list_item->get_child());
     if (row_obj && (row_widget != nullptr)) {
         bool const use_v2 = m_formula_v2_toggle->get_active();
@@ -520,7 +521,7 @@ void MainWindow::update_profile_view() {
         return;
     }
 
-    auto user_it = find_current_user_iterator();
+    auto const user_it = find_current_user_iterator();
     if (user_it != m_users.end()) {
         m_current_user = *user_it;
     }
@@ -600,10 +601,12 @@ void MainWindow::on_export_csv_clicked() {
 
     export_measurements(
         *this, m_csv_export_dialog,
-        {.title = "Export CSV File",
-         .filter_label = "CSV files (*.csv)",
-         .default_name = "export.csv",
-         .extension = "csv"},
+        {
+            .title = "Export CSV File",
+            .filter_label = "CSV files (*.csv)",
+            .default_name = "export.csv",
+            .extension = "csv",
+        },
         [this]() -> std::string {
             return libscale::DataExporter::to_csv(m_view_model.get_filtered_data());
         },
@@ -625,10 +628,12 @@ void MainWindow::on_export_json_clicked() {
 
     export_measurements(
         *this, m_json_export_dialog,
-        {.title = "Export JSON File",
-         .filter_label = "JSON files (*.json)",
-         .default_name = "export.json",
-         .extension = "json"},
+        {
+            .title = "Export JSON File",
+            .filter_label = "JSON files (*.json)",
+            .default_name = "export.json",
+            .extension = "json",
+        },
         [this]() -> std::string {
             return libscale::DataExporter::to_json(m_view_model.get_filtered_data());
         },
@@ -813,7 +818,7 @@ void MainWindow::refresh_device_list() {
     if (!m_devices.empty()) {
         int index_to_select = 0;
         if (m_selected_device) {
-            auto found_device =
+            auto const found_device =
                 std::ranges::find_if(m_devices, [this](const Device& device_item) -> bool {
                     return device_item.id == m_selected_device->id;
                 });
@@ -934,7 +939,7 @@ void MainWindow::init_sparklines() {
         m_graph_container->append(*m_main_graph);
     }
 
-    auto create_spark = [&](Gtk::Box* container, MetricType type) -> auto {
+    auto const create_spark = [&](Gtk::Box* container, MetricType type) -> auto {
         auto* spark = Gtk::make_managed<TrendGraph>();
         spark->set_compact_mode(true);
         spark->set_metric(type);
@@ -1011,7 +1016,7 @@ void MainWindow::init_event_handlers() {
             sigc::mem_fun(*this, &MainWindow::on_export_json_clicked));
     }
 
-    auto on_slider_changed = [this]() -> void {
+    auto const on_slider_changed = [this]() -> void {
         if (!m_updating_from_model) {
             m_active_preset = -1;
             m_view_model.set_range_percentages(m_range_start_slider->get_value(),
@@ -1027,7 +1032,7 @@ void MainWindow::init_event_handlers() {
     m_hotplug_dispatcher.connect(sigc::mem_fun(*this, &MainWindow::on_device_arrived));
     m_sync_complete_dispatcher.connect([this]() -> void { on_sync_complete(m_last_sync_result); });
 
-    auto on_unit_changed = [this]() -> void {
+    auto const on_unit_changed = [this]() -> void {
         UnitSystem const units_val =
             m_unit_imperial_radio->get_active() ? UnitSystem::Imperial : UnitSystem::Metric;
         if (units_val != m_settings.get_unit_system()) {

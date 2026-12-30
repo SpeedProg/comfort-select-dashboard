@@ -22,7 +22,7 @@ enum class UnitSystem : uint8_t {
     /// Metric units (Kg, Cm).
     Metric,
     /// Imperial units (Lbs, Ft/In).
-    Imperial
+    Imperial,
 };
 
 /**

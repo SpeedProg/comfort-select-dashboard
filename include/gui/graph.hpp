@@ -27,7 +27,7 @@ enum class MetricType : uint8_t {
     /// Body water percentage.
     Water,
     /// Muscle mass percentage.
-    Muscle
+    Muscle,
 };
 
 /**
@@ -39,7 +39,7 @@ enum class ScaleType : uint8_t {
     /// Dimensionless Body Mass Index.
     BMI,
     /// Percentages (Fat, Water, Muscle).
-    Percentage
+    Percentage,
 };
 
 class CoordinateMapper;
@@ -127,8 +127,6 @@ class TrendGraph : public Gtk::DrawingArea {
     /**
      * @brief Renders the trend graph with a single active metric line and standard single Y-axis.
      * @param context Cairo drawing context.
-     * @param width Width of the drawing area.
-     * @param height Height of the drawing area.
      */
     void draw_single_metric(const Cairo::RefPtr<Cairo::Context>& context);
 
@@ -138,6 +136,9 @@ class TrendGraph : public Gtk::DrawingArea {
      */
     void draw_multi_metric(const Cairo::RefPtr<Cairo::Context>& context);
 
+    /**
+     * @brief Value range and Y-axis position of one metric scale.
+     */
     struct ScaleRange {
         double min_val = 0.0;
         double max_val = 0.0;
@@ -146,12 +147,18 @@ class TrendGraph : public Gtk::DrawingArea {
         double axis_x = 0.0;
     };
 
+    /**
+     * @brief Ranges of all scales shown together in the multi-metric view.
+     */
     struct MultiScaleRanges {
         ScaleRange weight;
         ScaleRange bmi;
         ScaleRange percent;
     };
 
+    /**
+     * @brief Grid geometry and visible time span of the multi-metric view.
+     */
     struct MultiLayoutInfo {
         double grid_left = 0.0;
         double grid_right = 0.0;

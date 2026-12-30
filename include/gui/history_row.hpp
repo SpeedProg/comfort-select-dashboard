@@ -26,6 +26,7 @@ class HistoryRow : public Gtk::Box {
      * units.
      * @param measurement Measurement record to format and bind.
      * @param units Metric or Imperial preference.
+     * @param use_v2 True to prefer the V2 formula results when they were computed.
      */
     void set_measurement(const Measurement& measurement, UnitSystem units, bool use_v2 = false);
 

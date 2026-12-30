@@ -195,53 +195,65 @@ struct MetricStyle {
 [[nodiscard]] auto get_metric_style(MetricType metric) -> MetricStyle {
     switch (metric) {
         case MetricType::Weight:
-            return {.r = weight_color_r,
-                    .g = weight_color_g,
-                    .b = weight_color_b,
-                    .name = "Weight",
-                    .unit_metric = " kg",
-                    .unit_imperial = " lbs",
-                    .scale = ScaleType::Weight};
+            return {
+                .r = weight_color_r,
+                .g = weight_color_g,
+                .b = weight_color_b,
+                .name = "Weight",
+                .unit_metric = " kg",
+                .unit_imperial = " lbs",
+                .scale = ScaleType::Weight,
+            };
         case MetricType::BMI:
-            return {.r = bmi_color_r,
-                    .g = bmi_color_g,
-                    .b = bmi_color_b,
-                    .name = "BMI",
-                    .unit_metric = "",
-                    .unit_imperial = "",
-                    .scale = ScaleType::BMI};
+            return {
+                .r = bmi_color_r,
+                .g = bmi_color_g,
+                .b = bmi_color_b,
+                .name = "BMI",
+                .unit_metric = "",
+                .unit_imperial = "",
+                .scale = ScaleType::BMI,
+            };
         case MetricType::BodyFat:
-            return {.r = fat_color_r,
-                    .g = fat_color_g,
-                    .b = fat_color_b,
-                    .name = "Body Fat",
-                    .unit_metric = " %",
-                    .unit_imperial = " %",
-                    .scale = ScaleType::Percentage};
+            return {
+                .r = fat_color_r,
+                .g = fat_color_g,
+                .b = fat_color_b,
+                .name = "Body Fat",
+                .unit_metric = " %",
+                .unit_imperial = " %",
+                .scale = ScaleType::Percentage,
+            };
         case MetricType::Water:
-            return {.r = water_color_r,
-                    .g = water_color_g,
-                    .b = water_color_b,
-                    .name = "Water",
-                    .unit_metric = " %",
-                    .unit_imperial = " %",
-                    .scale = ScaleType::Percentage};
+            return {
+                .r = water_color_r,
+                .g = water_color_g,
+                .b = water_color_b,
+                .name = "Water",
+                .unit_metric = " %",
+                .unit_imperial = " %",
+                .scale = ScaleType::Percentage,
+            };
         case MetricType::Muscle:
-            return {.r = muscle_color_r,
-                    .g = muscle_color_g,
-                    .b = muscle_color_b,
-                    .name = "Muscle",
-                    .unit_metric = " %",
-                    .unit_imperial = " %",
-                    .scale = ScaleType::Percentage};
+            return {
+                .r = muscle_color_r,
+                .g = muscle_color_g,
+                .b = muscle_color_b,
+                .name = "Muscle",
+                .unit_metric = " %",
+                .unit_imperial = " %",
+                .scale = ScaleType::Percentage,
+            };
     }
-    return {.r = 1.0,
-            .g = 1.0,
-            .b = 1.0,
-            .name = "",
-            .unit_metric = "",
-            .unit_imperial = "",
-            .scale = ScaleType::Weight};
+    return {
+        .r = 1.0,
+        .g = 1.0,
+        .b = 1.0,
+        .name = "",
+        .unit_metric = "",
+        .unit_imperial = "",
+        .scale = ScaleType::Weight,
+    };
 }
 
 }  // namespace
@@ -343,8 +355,8 @@ auto TrendGraph::get_paddings() const -> std::pair<double, double> {
     bool has_bmi = false;
     bool has_percent = false;
 
-    for (auto metric : m_metrics) {
-        auto style = get_metric_style(metric);
+    for (auto const metric : m_metrics) {
+        auto const style = get_metric_style(metric);
         if (style.scale == ScaleType::Weight) {
             has_weight = true;
         } else if (style.scale == ScaleType::BMI) {
@@ -421,12 +433,12 @@ void TrendGraph::draw_single_background(const Cairo::RefPtr<Cairo::Context>& con
         context->stroke();
 
         double const val = mapper.max_val() - (static_cast<double>(i) * mapper.range() / divisor_2);
-        auto layout = create_pango_layout(std::format("{:.1f}", val));
+        auto const layout = create_pango_layout(std::format("{:.1f}", val));
         int text_w = 0;
         int text_h = 0;
         layout->get_pixel_size(text_w, text_h);
 
-        auto style = get_metric_style(metric);
+        auto const style = get_metric_style(metric);
         context->set_source_rgb(style.r, style.g, style.b);
         context->move_to(mapper.padding() - text_w - grid_label_offset,
                          y_pos - (text_h / divisor_2));
@@ -444,7 +456,7 @@ void TrendGraph::draw_single_background(const Cairo::RefPtr<Cairo::Context>& con
         context->line_to(x_pos, get_height() - mapper.padding());
         context->stroke();
 
-        auto layout = create_pango_layout(format_time_value(current_time));
+        auto const layout = create_pango_layout(format_time_value(current_time));
         int text_w = 0;
         int text_h = 0;
         layout->get_pixel_size(text_w, text_h);
@@ -476,7 +488,7 @@ void TrendGraph::draw_single_background(const Cairo::RefPtr<Cairo::Context>& con
 
 void TrendGraph::draw_single_line(const Cairo::RefPtr<Cairo::Context>& context,
                                   const CoordinateMapper& mapper, MetricType metric) {
-    auto style = get_metric_style(metric);
+    auto const style = get_metric_style(metric);
     context->set_source_rgb(style.r, style.g, style.b);
     context->set_line_width(m_compact ? compact_line_width : line_width);
     context->set_line_join(Cairo::Context::LineJoin::ROUND);
@@ -515,8 +527,8 @@ void TrendGraph::draw_multi_metric(const Cairo::RefPtr<Cairo::Context>& context)
     bool has_bmi = false;
     bool has_percent = false;
 
-    for (auto metric : m_metrics) {
-        auto style = get_metric_style(metric);
+    for (auto const metric : m_metrics) {
+        auto const style = get_metric_style(metric);
         if (style.scale == ScaleType::Weight) {
             has_weight = true;
         } else if (style.scale == ScaleType::BMI) {
@@ -594,7 +606,10 @@ void TrendGraph::draw_multi_metric(const Cairo::RefPtr<Cairo::Context>& context)
     }
 
     MultiScaleRanges const scales{
-        .weight = range_weight, .bmi = range_bmi, .percent = range_percent};
+        .weight = range_weight,
+        .bmi = range_bmi,
+        .percent = range_percent,
+    };
 
     draw_multi_grid_and_axes(context, layout_info, scales);
     draw_multi_curves(context, layout_info, scales);
@@ -604,7 +619,7 @@ auto TrendGraph::get_scale_min_max(ScaleType type) const -> std::pair<double, do
     double min_v = std::numeric_limits<double>::max();
     double max_v = std::numeric_limits<double>::lowest();
     bool has_any = false;
-    for (auto metric : m_metrics) {
+    for (auto const metric : m_metrics) {
         if (get_metric_style(metric).scale == type) {
             has_any = true;
             for (const auto& measurement : m_data) {
@@ -649,7 +664,7 @@ void TrendGraph::draw_scale_axis(const Cairo::RefPtr<Cairo::Context>& context,
         double const val =
             scale_range.max_val - (static_cast<double>(i) * scale_range.range / divisor_2);
 
-        auto layout = create_pango_layout(std::format("{:.1f}{}", val, suffix));
+        auto const layout = create_pango_layout(std::format("{:.1f}{}", val, suffix));
         int text_w = 0;
         int text_h = 0;
         layout->get_pixel_size(text_w, text_h);
@@ -697,7 +712,7 @@ void TrendGraph::draw_multi_grid_and_axes(const Cairo::RefPtr<Cairo::Context>& c
         context->line_to(x_pos, layout_info.grid_bottom);
         context->stroke();
 
-        auto layout = create_pango_layout(format_time_value(current_time));
+        auto const layout = create_pango_layout(format_time_value(current_time));
         int text_w = 0;
         int text_h = 0;
         layout->get_pixel_size(text_w, text_h);
@@ -715,7 +730,7 @@ void TrendGraph::draw_multi_grid_and_axes(const Cairo::RefPtr<Cairo::Context>& c
 
     int percentage_metrics_count = 0;
     MetricType single_percentage_metric = MetricType::BodyFat;
-    for (auto metric : m_metrics) {
+    for (auto const metric : m_metrics) {
         if (get_metric_style(metric).scale == ScaleType::Percentage) {
             ++percentage_metrics_count;
             single_percentage_metric = metric;
@@ -725,7 +740,7 @@ void TrendGraph::draw_multi_grid_and_axes(const Cairo::RefPtr<Cairo::Context>& c
     double percent_g = neutral_axis_color_component;
     double percent_b = neutral_axis_color_component;
     if (percentage_metrics_count == 1) {
-        auto style_percentage = get_metric_style(single_percentage_metric);
+        auto const style_percentage = get_metric_style(single_percentage_metric);
         percent_r = style_percentage.r;
         percent_g = style_percentage.g;
         percent_b = style_percentage.b;
@@ -736,7 +751,7 @@ void TrendGraph::draw_multi_grid_and_axes(const Cairo::RefPtr<Cairo::Context>& c
 void TrendGraph::draw_multi_curves(const Cairo::RefPtr<Cairo::Context>& context,
                                    const MultiLayoutInfo& layout_info,
                                    const MultiScaleRanges& scales) {
-    auto map_y = [&](double val, ScaleType type) -> double {
+    auto const map_y = [&](double val, ScaleType type) -> double {
         const ScaleRange* scale_range = nullptr;
         if (type == ScaleType::Weight) {
             scale_range = &scales.weight;
@@ -753,7 +768,7 @@ void TrendGraph::draw_multi_curves(const Cairo::RefPtr<Cairo::Context>& context,
                ((val - scale_range->min_val) * layout_info.graph_height / scale_range->range);
     };
 
-    auto map_x = [&](double time) -> double {
+    auto const map_x = [&](double time) -> double {
         return layout_info.grid_left +
                ((time - layout_info.min_time) * layout_info.graph_width / layout_info.time_range);
     };
@@ -776,8 +791,8 @@ void TrendGraph::draw_multi_curves(const Cairo::RefPtr<Cairo::Context>& context,
     }
 
     // Draw curves
-    for (auto metric : m_metrics) {
-        auto style_info = get_metric_style(metric);
+    for (auto const metric : m_metrics) {
+        auto const style_info = get_metric_style(metric);
         context->set_source_rgb(style_info.r, style_info.g, style_info.b);
         context->set_line_width(line_width);
         context->set_line_join(Cairo::Context::LineJoin::ROUND);
@@ -855,7 +870,7 @@ void TrendGraph::on_click(int /*n_press*/, double x_input, double /*y_input*/) {
         const auto& measurement = m_data[*closest];
 
         std::string popover_text = std::format("{:%F}", measurement.date);
-        for (auto metric : m_metrics) {
+        for (auto const metric : m_metrics) {
             auto style_info = get_metric_style(metric);
             double const val = get_value(measurement, metric);
             std::string_view const unit = (m_units == UnitSystem::Imperial)
