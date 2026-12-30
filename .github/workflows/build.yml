@@ -7,6 +7,12 @@ on:
   pull_request:
     branches: [ main, master ]
 
+# A newer push replaces the branch or pull request run it outdates; release
+# tag runs always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
@@ -224,7 +230,10 @@ jobs:
         with:
           bundle: comfort-select-dashboard.flatpak
           manifest-path: de.speedprog.comfort-select-dashboard.yml
-          cache-key: flatpak-builder-${{ github.sha }}
+          # The action falls back to the newest cache whose key starts with
+          # "flatpak-builder-x86_64", so keep that prefix. The commit suffix
+          # saves a fresh cache each time, which also picks up SDK updates.
+          cache-key: flatpak-builder-x86_64-${{ github.sha }}
       - name: Upload Flatpak Artifact
         uses: actions/upload-artifact@v7
         with:

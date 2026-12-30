@@ -20,7 +20,7 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePath, PurePosixPath
 import re
 import subprocess
 import sys
@@ -65,6 +65,8 @@ APP_ICON_PATH = "share/icons/hicolor/scalable/apps/de.speedprog.comfort-select-d
 FIELD_RE = re.compile(r"^([A-Za-z][A-Za-z ]*?)\s*:\s*(.*)$")
 TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:[-.+/:][A-Za-z0-9]+)*")
 SPDX_ID_RE = re.compile(r"^[A-Za-z0-9.+-]+$")
+# Characters MSYS2 maps to a private-use range on Windows, plus that range.
+MAPPED_CHAR_RE = re.compile('[\x00-\x1f<>:"|?*\\\\\uf000-\uf0ff]')
 COPYLEFT_RE = re.compile(
     r"\b(?:AGPL|LGPL|GPL|MPL|EPL|CDDL|CPL|EUPL|GFDL|CECILL|OSL|QPL|"
     r"CC-BY-SA|SLEEPYCAT|ARTISTIC|OFL)",
@@ -142,6 +144,11 @@ class Cygpath:
 class MsysPaths:
     """Keep native filesystem paths and their exact MSYS representations paired.
 
+    Only the root itself needs cygpath: paths below it are translated in
+    process, because starting a process per path dominated the Windows build.
+    Paths outside the root, or with names MSYS2 stores differently, still go
+    through cygpath.
+
     Passing no converter gives local-path behavior for offline, non-Windows
     tests. Production entry points always supply :class:`Cygpath` explicitly.
     """
@@ -162,12 +169,29 @@ class MsysPaths:
     def to_windows(self, path: os.PathLike[str] | str) -> Path:
         if self.cygpath is None:
             return Path(path)
+        parts = self._plain_parts(PurePosixPath(os.fspath(path)), self.root_posix)
+        if parts is not None:
+            return self.root.joinpath(*parts)
         return self.cygpath.windows(path)  # type: ignore[attr-defined,no-any-return]
 
     def to_posix(self, path: os.PathLike[str] | str) -> PurePosixPath:
         if self.cygpath is None:
             return PurePosixPath(Path(path).as_posix())
+        parts = self._plain_parts(Path(path), self.root)
+        if parts is not None:
+            return self.root_posix.joinpath(*parts)
         return self.cygpath.posix(path)  # type: ignore[attr-defined,no-any-return]
+
+    @staticmethod
+    def _plain_parts(path: PurePath, root: PurePath) -> Optional[Tuple[str, ...]]:
+        """Return the parts below root if both representations spell them alike."""
+        try:
+            parts = path.relative_to(root).parts
+        except ValueError:
+            return None
+        if any(part == ".." or part[-1] in ". " or MAPPED_CHAR_RE.search(part) for part in parts):
+            return None
+        return parts
 
 
 def normalized_relative(path: os.PathLike[str] | str) -> str:
@@ -233,6 +257,23 @@ class Pacman:
     def __init__(self, executable: str = "pacman", paths: Optional[MsysPaths] = None) -> None:
         self.executable = executable
         self.paths = paths
+        self._owners: Optional[Dict[str, List[str]]] = None
+
+    def _owner_table(self) -> Dict[str, List[str]]:
+        """Map every packaged file to its owners with a single pacman query."""
+        if self._owners is None:
+            result = self._run(["-Ql"])
+            if result.returncode != 0:
+                raise StageError("pacman -Ql failed: %s" % _one_line(result.stderr))
+            owners: Dict[str, List[str]] = {}
+            for line in result.stdout.splitlines():
+                fields = line.split(None, 1)
+                if len(fields) != 2:
+                    raise StageError("unexpected pacman -Ql output: %s" % line)
+                if not fields[1].endswith("/"):
+                    owners.setdefault(fields[1], []).append(fields[0])
+            self._owners = owners
+        return self._owners
 
     def _run_exe(self, executable: str, arguments: Sequence[str]) -> subprocess.CompletedProcess[str]:
         environment = os.environ.copy()
@@ -281,11 +322,14 @@ class Pacman:
     def owner(self, installed_path: Path) -> str:
         query_path = self.paths.to_posix(installed_path) if self.paths is not None else PurePosixPath(installed_path.as_posix())
         query = query_path.as_posix()
-        result = self._run(["-Qoq", query])
-        owners = sorted({line.strip() for line in result.stdout.splitlines() if line.strip()})
-        detail = _one_line(result.stderr) or "no owning package"
-        if result.returncode != 0 or not owners:
-            raise StageError("unowned staged file %s (pacman -Qoq: %s)" % (query, detail))
+        owners = self._owner_table().get(query, []) if installed_path.is_file() else []
+        if len(owners) != 1:
+            # Let pacman itself judge anything the table does not settle.
+            result = self._run(["-Qoq", query])
+            owners = sorted({line.strip() for line in result.stdout.splitlines() if line.strip()})
+            detail = _one_line(result.stderr) or "no owning package"
+            if result.returncode != 0 or not owners:
+                raise StageError("unowned staged file %s (pacman -Qoq: %s)" % (query, detail))
         if len(owners) != 1:
             raise StageError("ambiguous ownership for %s: %s" % (query, ", ".join(owners)))
         owner = owners[0]

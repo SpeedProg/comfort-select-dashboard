@@ -224,8 +224,59 @@ class StagingTests(unittest.TestCase):
             "/ucrt64/share/licenses/glib2/COPYING",
         )
         self.assertIn(("-w", "/ucrt64"), converter.calls)
-        self.assertIn(("-w", "/ucrt64/share/licenses/glib2/COPYING"), converter.calls)
-        self.assertTrue(any(option == "-u" for option, _ in converter.calls))
+        # Only the root is converted by a process; everything below is derived.
+        self.assertEqual(converter.calls, [("-u", "/ucrt64"), ("-w", "/ucrt64")])
+
+    def test_unusual_paths_still_use_cygpath(self) -> None:
+        converter = FakeCygpath(self.root)
+        paths = stage.MsysPaths("/ucrt64", converter)
+        for name in ("a:b", "a\\b", "trailing.", "\uf03a", "../ucrt64/x"):
+            with self.subTest(name=name):
+                converter.calls.clear()
+                paths.to_windows("/ucrt64/share/" + name)
+                self.assertEqual(converter.calls, [("-w", "/ucrt64/share/" + name)])
+        with self.assertRaisesRegex(AssertionError, "unexpected cygpath"):
+            paths.to_windows("/ucrt64-other/file")
+
+    def test_owner_table_answers_many_files_with_one_query(self) -> None:
+        pacman = stage.Pacman(paths=stage.MsysPaths("/ucrt64", FakeCygpath(self.root)))
+        first = write(self.root / "bin/one.dll")
+        second = write(self.root / "share/with space.svg")
+        foreign = write(self.root / "bin/foreign.dll")
+        shared = write(self.root / "bin/shared.dll")
+        listing = (
+            f"{GLIB} /ucrt64/bin/\n{GLIB} /ucrt64/bin/one.dll\n"
+            f"{GCC} /ucrt64/share/with space.svg\nbash /ucrt64/bin/foreign.dll\n"
+            f"{GLIB} /ucrt64/bin/shared.dll\n{GCC} /ucrt64/bin/shared.dll\n"
+        )
+        calls = []
+
+        def fake_run(arguments):
+            calls.append(list(arguments))
+            out = listing if arguments == ["-Ql"] else f"{GLIB}\n{GCC}\n"
+            return subprocess.CompletedProcess([], 0, stdout=out, stderr="")
+
+        pacman._run = fake_run  # type: ignore[assignment]
+        self.assertEqual(pacman.owner(first), GLIB)
+        self.assertEqual(pacman.owner(second), GCC)
+        with self.assertRaisesRegex(stage.StageError, "non-UCRT64"):
+            pacman.owner(foreign)
+        self.assertEqual(calls, [["-Ql"]])
+        with self.assertRaisesRegex(stage.StageError, "ambiguous"):
+            pacman.owner(shared)
+        self.assertEqual(calls, [["-Ql"], ["-Qoq", "/ucrt64/bin/shared.dll"]])
+
+    def test_installed_file_missing_from_table_is_unowned(self) -> None:
+        pacman = stage.Pacman(paths=stage.MsysPaths("/ucrt64", FakeCygpath(self.root)))
+        stray = write(self.root / "bin/stray.dll")
+
+        def fake_run(arguments):
+            code = 0 if arguments == ["-Ql"] else 1
+            return subprocess.CompletedProcess([], code, stdout="", stderr="No package owns it")
+
+        pacman._run = fake_run  # type: ignore[assignment]
+        with self.assertRaisesRegex(stage.StageError, "unowned.*No package owns it"):
+            pacman.owner(stray)
 
     def test_real_pacman_owner_query_receives_posix_path(self) -> None:
         converter = FakeCygpath(self.root)
