@@ -9,6 +9,7 @@ set(GUI_SOURCES
 )
 
 add_executable(comfort_select_dashboard ${GUI_SOURCES})
+dashboard_enable_warnings(comfort_select_dashboard)
 
 target_include_directories(comfort_select_dashboard PRIVATE 
     ${CMAKE_SOURCE_DIR}/include

@@ -121,6 +121,34 @@ To run static analysis (clang-tidy):
 ```bash
 cmake --build build/Release --target lint
 ```
+Both rewrite files. `format-check` and `lint-check` only report findings.
+
+The CI `quality` job runs `format-check`, `lint-check`, `check-docs`, the packaging script tests,
+the AppStream and desktop entry validators, and a build with `-DDASHBOARD_WARNINGS_AS_ERRORS=ON`.
+To get the clang tool versions CI uses:
+```bash
+python3 -m venv build/quality
+build/quality/bin/pip install -r tools/requirements-quality.txt
+export PATH="$PWD/build/quality/bin:$PATH"
+```
+Then delete `build/Release/CMakeCache.txt` and configure again so CMake finds them.
+To run the packaging script tests:
+```bash
+python3 -m unittest tools.test_package_windows tools.test_windows_licenses
+```
+
+### Sanitizers
+CI also runs the tests under AddressSanitizer and UBSan. After `conan install`, run them locally in a
+separate build directory:
+```bash
+cmake --preset conan-release -B build/asan \
+  --toolchain build/Release/generators/conan_toolchain.cmake \
+  -DDASHBOARD_SANITIZE=address,undefined
+cmake --build build/asan
+ctest --test-dir build/asan --output-on-failure
+```
+Conan packages, including libscale, are not instrumented here. libscale's own CI runs its tests under
+AddressSanitizer, UBSan and ThreadSanitizer.
 
 ## Privacy & Security
 * Never use raw pointer ownership. Use `std::unique_ptr` or `std::shared_ptr`.

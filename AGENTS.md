@@ -37,7 +37,15 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
 - Linux targets link with LLD (`-fuse-ld=lld`; disable with `-DDASHBOARD_USE_LLD=OFF`). CI also
   exports `LDFLAGS=-fuse-ld=lld` so Conan-built packages use it.
 - Helper targets (created only when the tool is installed): `format` (clang-format), `lint`
-  (run-clang-tidy, **runs with `-fix` and rewrites sources**), `check-docs`, `generate-docs`.
+  (run-clang-tidy, **runs with `-fix` and rewrites sources**), `format-check` and `lint-check`
+  (report only), `check-docs`, `generate-docs`.
+- Compiler warnings come from `cmake/CompilerWarnings.cmake`; call `dashboard_enable_warnings(<target>)`
+  (`libscale_enable_warnings` in libscale) for every new target. CI builds with
+  `-DDASHBOARD_WARNINGS_AS_ERRORS=ON` (`LIBSCALE_WARNINGS_AS_ERRORS` in libscale).
+- Sanitizer builds use `-DDASHBOARD_SANITIZE=address,undefined` in a separate directory such as
+  `build/asan` (commands in `DEVELOPER.md`); libscale has `LIBSCALE_SANITIZE`, also with `thread`.
+  The CI `sanitizers` jobs run them.
+- `tools/requirements-quality.txt` pins the clang-format/clang-tidy versions used by CI.
 - `DEVELOPER.md` also documents a DevContainer / `uv run conan` workflow.
 
 ## Conventions & gotchas
@@ -53,7 +61,7 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
   and public (non-`override`) methods; `libscale/tools/check_documentation.py` enforces this. The
   GUI headers are checked the same way via `tools/check_documentation.py` (`include/gui`).
 - `check-docs`/`generate-docs`/`format`/`lint` exist in both projects (registered only when
-  libscale is configured standalone) and are not covered by CI — verify locally.
+  libscale is configured standalone).
 - Source lists are explicit: add new `.cpp` files to `libscale/CMakeLists.txt` (`LIBSCALE_SOURCES`),
   `libscale/tests/CMakeLists.txt`, `src/gui/CMakeLists.txt`, or `tests/CMakeLists.txt` (the
   `file(GLOB ...)` calls only feed `format`/`lint`).
@@ -62,7 +70,9 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
   sources; `smoke-windows` validates the uploaded package on a fresh runner with a minimal Windows
   `PATH`, cleared GTK/GIO/XDG/fontconfig overrides, a 15-second liveness check, and a ban on loaded
   MSYS2/Conan modules. The Flatpak job starts its bundle and requires the main window
-  (`tools/smoke_test_flatpak.py`). CI never runs lint or docs. Verify those locally.
+  (`tools/smoke_test_flatpak.py`). The GitHub `quality` job runs
+  format-check, lint-check, check-docs, the packaging script tests and the desktop metadata
+  validators with warnings as errors; Forgejo does not run it.
 - Releases: `v*` tags also run the build workflow's Flatpak job and a `release` job (after the
   Windows smoke test). It checks the tag against `project(ComfortSelectDashboard VERSION 1.0.0)` in
   `CMakeLists.txt`, stages libscale/third-party license notices into the binary artifacts, and drafts

@@ -31,9 +31,6 @@ namespace comfort_select {
 namespace {
 constexpr double bg_color_component = 0.08;
 constexpr double grid_color_component = 0.2;
-constexpr double line_color_r = 0.0;
-constexpr double line_color_g = 0.7;
-constexpr double line_color_b = 1.0;
 constexpr double line_width = 3.0;
 constexpr double padding_size = 50.0;
 constexpr double point_radius = 4.0;
