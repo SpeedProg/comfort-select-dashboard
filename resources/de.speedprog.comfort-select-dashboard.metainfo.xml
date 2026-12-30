@@ -17,7 +17,7 @@
   <launchable type="desktop-id">de.speedprog.comfort-select-dashboard.desktop</launchable>
   
   <releases>
-    <release version="1.0.0" date="2026-05-19">
+    <release version="1.0.0" date="2026-12-30">
       <description>
         <p>Initial release of the Comfort Select Dashboard.</p>
       </description>

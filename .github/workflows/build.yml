@@ -262,13 +262,14 @@ jobs:
       with:
         path: artifacts
     - name: Package Release Archives
-      env:
-        TAG: ${GITHUB_REF#refs/tags/v}
       run: |
         set -euo pipefail
         shopt -s nullglob
+        export TAG="${GITHUB_REF#refs/tags/v}"
         mkdir -p dist stage/linux stage/windows stage/sources
         cp -a artifacts/comfort-select-dashboard-linux/. stage/linux/
+        # Workflow artifacts do not keep file permissions.
+        chmod +x stage/linux/bin/comfort_select_dashboard
         cp -a artifacts/comfort-select-dashboard-windows/. stage/windows/
         cp -a artifacts/comfort-select-dashboard-sources/. stage/sources/
         cp LICENSE README.md stage/linux/
