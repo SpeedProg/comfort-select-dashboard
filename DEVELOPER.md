@@ -150,6 +150,16 @@ ctest --test-dir build/asan --output-on-failure
 Conan packages, including libscale, are not instrumented here. libscale's own CI runs its tests under
 AddressSanitizer, UBSan and ThreadSanitizer.
 
+### Workflows and dependencies
+The CI `quality` job also runs `actionlint` and `zizmor --offline .github/workflows`. GitHub Actions
+are pinned to commits, and Renovate (`renovate.json`) proposes updates for them and for the Conan
+packages. The `Dependency Audit` workflow runs `conan audit scan` weekly and when `conanfile.py`
+changes. It needs the `CONAN_AUDIT_TOKEN` repository secret.
+
+Renovate does not update `de.speedprog.comfort-select-dashboard.yml`. When a Conan package version
+changes, update the same dependency there. Update the libscale version by hand everywhere it is
+pinned (`conanfile.py`, both CI configurations, the Flatpak manifest and the docs).
+
 ## Privacy & Security
 * Never use raw pointer ownership. Use `std::unique_ptr` or `std::shared_ptr`.
 * The SQLite DB must always be kept private (`chmod 600`).

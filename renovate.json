@@ -1,0 +1,28 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    "schedule:weekly"
+  ],
+  "semanticCommits": "disabled",
+  "packageRules": [
+    {
+      "matchPackageNames": [
+        "clang-format",
+        "clang-tidy"
+      ],
+      "groupName": "clang tools"
+    },
+    {
+      "description": "Not on ConanCenter; updated by hand with the CI and Flatpak pins",
+      "matchManagers": [
+        "conan"
+      ],
+      "matchPackageNames": [
+        "libscale"
+      ],
+      "enabled": false
+    }
+  ]
+}

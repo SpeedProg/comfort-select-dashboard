@@ -45,7 +45,11 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
 - Sanitizer builds use `-DDASHBOARD_SANITIZE=address,undefined` in a separate directory such as
   `build/asan` (commands in `DEVELOPER.md`); libscale has `LIBSCALE_SANITIZE`, also with `thread`.
   The CI `sanitizers` jobs run them.
-- `tools/requirements-quality.txt` pins the clang-format/clang-tidy versions used by CI.
+- `tools/requirements-quality.txt` pins the clang-format, clang-tidy, actionlint and zizmor versions
+  used by CI. Pin GitHub Actions to a commit with a version comment, give jobs only the permissions
+  they need, and set `persist-credentials: false` on checkouts; CI enforces this.
+- Renovate (`renovate.json`) updates Conan packages and actions but not the Flatpak manifest: keep
+  its versions in step by hand. `audit.yml` runs `conan audit scan`.
 - `DEVELOPER.md` also documents a DevContainer / `uv run conan` workflow.
 
 ## Conventions & gotchas

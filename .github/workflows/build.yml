@@ -16,13 +16,18 @@ concurrency:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
+permissions:
+  contents: read
+
 jobs:
   build-linux:
     runs-on: ubuntu-latest
     env:
       LDFLAGS: '-fuse-ld=lld'
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        persist-credentials: false
     - name: Install Dependencies
       run: |
         sudo apt-get update
@@ -32,8 +37,9 @@ jobs:
     - name: Conan Profile
       run: conan profile detect --force
     - name: Checkout libscale
-      uses: actions/checkout@v6
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       with:
+        persist-credentials: false
         repository: SpeedProg/libscale
         ref: v0.1.1
         path: libscale
@@ -56,7 +62,7 @@ jobs:
       working-directory: build/Release
       run: ctest --output-on-failure
     - name: Upload Linux Binary
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: comfort-select-dashboard-linux
         path: dist/
@@ -68,7 +74,9 @@ jobs:
     env:
       LDFLAGS: '-fuse-ld=lld'
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        persist-credentials: false
     - name: Install Dependencies
       run: |
         sudo apt-get update
@@ -85,13 +93,19 @@ jobs:
         python3 -m venv "$RUNNER_TEMP/quality"
         "$RUNNER_TEMP/quality/bin/pip" install -r tools/requirements-quality.txt
         echo "$RUNNER_TEMP/quality/bin" >> "$GITHUB_PATH"
+    - name: Check Workflows
+      if: ${{ !cancelled() }}
+      run: |
+        actionlint
+        zizmor --offline .github/workflows
     - name: Install Conan
       run: pip install conan
     - name: Conan Profile
       run: conan profile detect --force
     - name: Checkout libscale
-      uses: actions/checkout@v6
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       with:
+        persist-credentials: false
         repository: SpeedProg/libscale
         ref: v0.1.1
         path: libscale
@@ -121,7 +135,9 @@ jobs:
     env:
       LDFLAGS: '-fuse-ld=lld'
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        persist-credentials: false
     - name: Install Dependencies
       run: |
         sudo apt-get update
@@ -131,8 +147,9 @@ jobs:
     - name: Conan Profile
       run: conan profile detect --force
     - name: Checkout libscale
-      uses: actions/checkout@v6
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       with:
+        persist-credentials: false
         repository: SpeedProg/libscale
         ref: v0.1.1
         path: libscale
@@ -150,13 +167,15 @@ jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        persist-credentials: false
 
     - name: Install Conan on Host
       run: pip install conan
 
     - name: Setup MSYS2
-      uses: msys2/setup-msys2@v2
+      uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
       with:
         msystem: UCRT64
         update: true
@@ -192,8 +211,9 @@ jobs:
         EOF
 
     - name: Checkout libscale
-      uses: actions/checkout@v6
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       with:
+        persist-credentials: false
         repository: SpeedProg/libscale
         ref: v0.1.1
         path: libscale
@@ -230,13 +250,13 @@ jobs:
         python3 tools/fetch_corresponding_sources.py --dist dist-win --output dist-sources
 
     - name: Upload Windows Binary
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: comfort-select-dashboard-windows
         path: dist-win/
 
     - name: Upload Corresponding Sources
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: comfort-select-dashboard-sources
         path: dist-sources/
@@ -246,7 +266,7 @@ jobs:
     runs-on: windows-latest
     steps:
     - name: Download Windows Binary
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: comfort-select-dashboard-windows
         path: windows-package
@@ -310,9 +330,11 @@ jobs:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
       options: --privileged
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - name: Build Flatpak
-        uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
           bundle: comfort-select-dashboard.flatpak
           # Uploaded below, once the bundle has been started successfully.
@@ -325,7 +347,7 @@ jobs:
       - name: Test Flatpak Startup
         run: python3 tools/smoke_test_flatpak.py comfort-select-dashboard.flatpak
       - name: Upload Flatpak Artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: comfort-select-dashboard-flatpak
           path: comfort-select-dashboard.flatpak
@@ -337,7 +359,9 @@ jobs:
     permissions:
       contents: write
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        persist-credentials: false
     - name: Verify Tag Matches Project Version
       run: |
         TAG="${GITHUB_REF#refs/tags/v}"
@@ -348,7 +372,7 @@ jobs:
           exit 1
         fi
     - name: Download Artifacts
-      uses: actions/download-artifact@v8
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         path: artifacts
     - name: Package Release Archives
