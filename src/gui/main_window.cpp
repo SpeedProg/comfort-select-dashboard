@@ -45,6 +45,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -78,6 +79,12 @@ auto is_blank(const std::string& text) -> bool {
 }
 
 auto find_resource(const std::filesystem::path& rel_path) -> std::string {
+    // The other roots depend on the working directory. Installed copies (such as
+    // /app in the Flatpak) are found next to the executable instead. The link
+    // only exists on Linux; elsewhere this stays a harmless relative path.
+    std::error_code link_error;
+    const auto executable = std::filesystem::read_symlink("/proc/self/exe", link_error);
+
     const std::vector<std::filesystem::path> search_roots = {
         ".",
         "..",
@@ -85,6 +92,7 @@ auto find_resource(const std::filesystem::path& rel_path) -> std::string {
         "../resources",
         "../share/de.speedprog.comfort-select-dashboard",
         "share/de.speedprog.comfort-select-dashboard",
+        executable.parent_path() / "../share/de.speedprog.comfort-select-dashboard",
         "/usr/share/de.speedprog.comfort-select-dashboard",
         "/usr/local/share/de.speedprog.comfort-select-dashboard",
         "src/gui",
