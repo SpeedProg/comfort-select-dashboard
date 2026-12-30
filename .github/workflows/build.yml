@@ -36,16 +36,10 @@ jobs:
       run: pip install conan
     - name: Conan Profile
       run: conan profile detect --force
-    - name: Checkout libscale
-      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      with:
-        persist-credentials: false
-        repository: SpeedProg/libscale
-        ref: v0.1.2
-        path: libscale
+    - name: Fetch libscale
+      # The release tag that conanfile.py requires.
+      run: python3 tools/fetch_libscale.py
     - name: Create libscale Package
-      # libscale comes from its public repository, pinned to the release tag that
-      # matches requires("libscale/<version>") in conanfile.py.
       run: conan create libscale --build=missing -s build_type=Release --format=json --out-file=libscale-create.json
     - name: Build
       run: |
@@ -86,7 +80,7 @@ jobs:
         appstreamcli validate --no-net resources/de.speedprog.comfort-select-dashboard.metainfo.xml
         desktop-file-validate de.speedprog.comfort-select-dashboard.desktop
     - name: Test Packaging Scripts
-      run: python3 -m unittest tools.test_package_windows tools.test_windows_licenses
+      run: python3 -m unittest tools.test_package_windows tools.test_windows_licenses tools.test_versions
     - name: Install Quality Tools
       # A virtual environment first on PATH keeps the runner's own LLVM out.
       run: |
@@ -102,13 +96,9 @@ jobs:
       run: pip install conan
     - name: Conan Profile
       run: conan profile detect --force
-    - name: Checkout libscale
-      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      with:
-        persist-credentials: false
-        repository: SpeedProg/libscale
-        ref: v0.1.2
-        path: libscale
+    - name: Fetch libscale
+      # The release tag that conanfile.py requires.
+      run: python3 tools/fetch_libscale.py
     - name: Build with Warnings as Errors
       id: build
       run: |
@@ -118,6 +108,11 @@ jobs:
           -DCLANG_FORMAT_EXE="$(command -v clang-format)" \
           -DRUN_CLANG_TIDY_EXE="$(command -v run-clang-tidy.py)"
         cmake --build --preset conan-release
+    - name: Check Versions
+      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      run: |
+        conan graph info . -s build_type=Release --format=json > conan-graph.json
+        python3 tools/check_versions.py --graph conan-graph.json --remote
     - name: Check Formatting
       if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       run: cmake --build --preset conan-release --target format-check
@@ -146,13 +141,9 @@ jobs:
       run: pip install conan
     - name: Conan Profile
       run: conan profile detect --force
-    - name: Checkout libscale
-      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      with:
-        persist-credentials: false
-        repository: SpeedProg/libscale
-        ref: v0.1.2
-        path: libscale
+    - name: Fetch libscale
+      # The release tag that conanfile.py requires.
+      run: python3 tools/fetch_libscale.py
     - name: Build and Test with AddressSanitizer and UBSan
       # libscale is a prebuilt package here; its own CI runs it under sanitizers.
       run: |
@@ -210,17 +201,11 @@ jobs:
         tools.cmake.cmaketoolchain:generator=Ninja
         EOF
 
-    - name: Checkout libscale
-      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      with:
-        persist-credentials: false
-        repository: SpeedProg/libscale
-        ref: v0.1.2
-        path: libscale
+    - name: Fetch libscale
+      # The release tag that conanfile.py requires.
+      run: python3 tools/fetch_libscale.py
 
     - name: Create libscale Package
-      # libscale comes from its public repository, pinned to the release tag that
-      # matches requires("libscale/<version>") in conanfile.py.
       shell: msys2 {0}
       run: |
         conan create libscale --build=missing -s build_type=Release --format=json --out-file=libscale-create.json
@@ -248,6 +233,15 @@ jobs:
         python3 libscale/tools/parse_pkg.py licenses libscale-create.json dist-win
         python3 tools/stage_windows_licenses.py --dist dist-win
         python3 tools/fetch_corresponding_sources.py --dist dist-win --output dist-sources
+
+    - name: Check Executable Version
+      shell: powershell
+      run: |
+        $version = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'ComfortSelectDashboard VERSION ([0-9.]+)').Groups[1].Value
+        $embedded = (Get-Item dist-win/comfort_select_dashboard.exe).VersionInfo.ProductVersion
+        if (-not $version -or $embedded -ne "$version.0") {
+            throw "The executable reports version '$embedded', expected '$version.0'."
+        }
 
     - name: Upload Windows Binary
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -363,14 +357,7 @@ jobs:
       with:
         persist-credentials: false
     - name: Verify Tag Matches Project Version
-      run: |
-        TAG="${GITHUB_REF#refs/tags/v}"
-        VERSION=$(python3 -c 'import re; print(re.search(r"project\(ComfortSelectDashboard VERSION ([0-9.]+)", open("CMakeLists.txt").read()).group(1))')
-        echo "tag=$TAG project=$VERSION"
-        if [ "$TAG" != "$VERSION" ]; then
-          echo "::error::tag $TAG does not match project version $VERSION"
-          exit 1
-        fi
+      run: python3 tools/check_versions.py --tag "$GITHUB_REF_NAME"
     - name: Download Artifacts
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:

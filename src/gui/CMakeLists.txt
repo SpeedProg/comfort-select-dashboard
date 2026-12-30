@@ -11,6 +11,13 @@ set(GUI_SOURCES
 add_executable(comfort_select_dashboard ${GUI_SOURCES})
 dashboard_enable_warnings(comfort_select_dashboard)
 
+# Icon and version information of the Windows executable
+if(WIN32)
+    enable_language(RC)
+    configure_file(${CMAKE_SOURCE_DIR}/resources/app.rc.in ${CMAKE_CURRENT_BINARY_DIR}/app.rc @ONLY)
+    target_sources(comfort_select_dashboard PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/app.rc)
+endif()
+
 target_include_directories(comfort_select_dashboard PRIVATE 
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}

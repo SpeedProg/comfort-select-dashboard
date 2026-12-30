@@ -32,21 +32,21 @@ if(ipo_supported AND NOT DASHBOARD_SANITIZE)
     if(DASHBOARD_USE_LLD AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         # Keep native code alongside the LTO IR so LLD handles every supported
         # GCC version (GCC 16's slim objects otherwise lose the program entry).
-        add_compile_options(-ffat-lto-objects)
+        add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-ffat-lto-objects>)
     endif()
 endif()
 
 # Reproducible Builds: Strip paths and timestamps
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    add_compile_options(-ffile-prefix-map=${CMAKE_SOURCE_DIR}=.)
-    add_compile_options(-Wno-builtin-macro-redefined)
-    add_definitions(-D__DATE__="redacted")
-    add_definitions(-D__TIME__="redacted")
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-ffile-prefix-map=${CMAKE_SOURCE_DIR}=.>)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wno-builtin-macro-redefined>)
+    add_compile_definitions($<$<COMPILE_LANGUAGE:CXX>:__DATE__="redacted">)
+    add_compile_definitions($<$<COMPILE_LANGUAGE:CXX>:__TIME__="redacted">)
 endif()
 
 # Clang-specific documentation syntax diagnostics (Method 3)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    add_compile_options(-Wdocumentation)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wdocumentation>)
     message(STATUS "Clang detected: Enabling compiler-level -Wdocumentation diagnostics")
 endif()
 

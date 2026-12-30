@@ -5,14 +5,15 @@ Comfort Select USB scale via libusb and stores data in SQLite. Conan 2 supplies 
 GTKmm 4 / sigc++-3.0 / fontconfig come from system pkg-config.
 
 `libscale/` is a gitignored clone of the public repository (https://github.com/SpeedProg/libscale),
-pinned to the release tag matching `requires("libscale/0.1.2")` in `conanfile.py`. The dashboard
-consumes it as a local Conan package (`conan create libscale` → `requires("libscale/0.1.2")` →
-`find_package(libscale)`).
+at the release that `conanfile.py` requires; `python3 tools/fetch_libscale.py` fetches or switches it.
+The dashboard consumes it as a local Conan package (`conan create libscale` →
+`requires("libscale/<version>")` → `find_package(libscale)`).
 
 ## Build & verify (commands verified on Linux)
 
 ```bash
 conan profile detect --force                                    # first time only
+python3 tools/fetch_libscale.py                                 # libscale/ at the required release
 conan create libscale --build=missing -s build_type=Release      # builds libscale + its tests + test_package
 conan install . --build=missing -s build_type=Release            # dashboard deps (see note)
 cmake --preset conan-release
@@ -48,8 +49,12 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
 - `tools/requirements-quality.txt` pins the clang-format, clang-tidy, actionlint and zizmor versions
   used by CI. Pin GitHub Actions to a commit with a version comment, give jobs only the permissions
   they need, and set `persist-credentials: false` on checkouts; CI enforces this.
-- Renovate (`renovate.json`) updates Conan packages and actions but not the Flatpak manifest: keep
-  its versions in step by hand. `audit.yml` runs `conan audit scan`.
+- Do not write version numbers into docs or workflows. libscale's version lives in `conanfile.py` and
+  the Flatpak manifest (tag and commit), the dashboard's in `CMakeLists.txt` and the AppStream
+  release notes. `tools/check_versions.py` runs in CI and also compares the other Flatpak libraries
+  with Conan.
+- Renovate (`renovate.json`) updates libscale, Conan packages and actions, but not the other Flatpak
+  libraries: change those by hand. `audit.yml` runs `conan audit scan`.
 - `DEVELOPER.md` also documents a DevContainer / `uv run conan` workflow.
 
 ## Conventions & gotchas
@@ -78,7 +83,7 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
   format-check, lint-check, check-docs, the packaging script tests and the desktop metadata
   validators with warnings as errors; Forgejo does not run it.
 - Releases: `v*` tags also run the build workflow's Flatpak job and a `release` job (after the
-  Windows smoke test). It checks the tag against `project(ComfortSelectDashboard VERSION 1.0.0)` in
+  Windows smoke test). It checks the tag against the project version in
   `CMakeLists.txt`, stages libscale/third-party license notices into the binary artifacts, and drafts
   a GitHub Release with a Linux `.tar.xz`, Windows `.zip`, Flatpak bundle, corresponding-source
   `.tar.xz` and `SHA256SUMS`. Windows notices are grouped by owning MSYS2 package with a manifest;
@@ -105,9 +110,8 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
   SQLite serializers and the `libscaleConfig.cmake.in` package template also live under
   `libscale/src` and `libscale/cmake`. Public headers include no third-party dependency (no
   libusb/sigc++/GTKmm), so the library installs and is consumed on its own.
-  The recipe `libscale/conanfile.py` carries the version (currently `0.1.2`) and must stay in sync
-  with `project(libscale VERSION ...)` in `libscale/CMakeLists.txt` and the dashboard's
-  `requires("libscale/<version>")`.
+  The version is set in `libscale/CMakeLists.txt` (`project(libscale VERSION ...)`); releases after
+  0.1.2 read it from there in the Conan recipe too.
 - `include/gui` + `src/gui` → GTKmm app. `MainWindow` binds widgets by ID from `ui/main_window.ui`
   (Gtk::Builder); range/data logic is in `DashboardViewModel` (MVVM); charts are custom Cairo
   (`graph.cpp`).

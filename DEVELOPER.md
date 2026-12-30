@@ -27,10 +27,10 @@ uv run conan profile detect --force
 
 The dashboard consumes `libscale` as a local Conan package, so create it once before installing
 the app (and re-create it whenever the library changes). The library source is a gitignored clone
-of the public repository (https://github.com/SpeedProg/libscale), pinned to the release tag
-matching `requires("libscale/<version>")` in `conanfile.py`:
+of the public repository (https://github.com/SpeedProg/libscale), at the release that
+`conanfile.py` requires. The script refuses to touch a clone with uncommitted changes:
 ```bash
-git clone --branch v0.1.2 https://github.com/SpeedProg/libscale.git libscale
+python3 tools/fetch_libscale.py
 ```
 ```bash
 uv run conan create libscale --build=missing -s build_type=Release
@@ -134,7 +134,7 @@ export PATH="$PWD/build/quality/bin:$PATH"
 Then delete `build/Release/CMakeCache.txt` and configure again so CMake finds them.
 To run the packaging script tests:
 ```bash
-python3 -m unittest tools.test_package_windows tools.test_windows_licenses
+python3 -m unittest tools.test_package_windows tools.test_windows_licenses tools.test_versions
 ```
 
 ### Sanitizers
@@ -156,9 +156,19 @@ are pinned to commits, and Renovate (`renovate.json`) proposes updates for them 
 packages. The `Dependency Audit` workflow runs `conan audit scan` weekly and when `conanfile.py`
 changes. It needs the `CONAN_AUDIT_TOKEN` repository secret.
 
-Renovate does not update `de.speedprog.comfort-select-dashboard.yml`. When a Conan package version
-changes, update the same dependency there. Update the libscale version by hand everywhere it is
-pinned (`conanfile.py`, both CI configurations, the Flatpak manifest and the docs).
+### Versions
+* **Dashboard:** `CMakeLists.txt`, plus the release notes in the AppStream metadata.
+* **libscale:** `conanfile.py`, plus the tag and commit in the Flatpak manifest. Renovate proposes
+  both together.
+* **Other libraries:** Renovate updates `conanfile.py`. Change the version and checksum of the same
+  library in the Flatpak manifest by hand. A libscale release can also bring new versions of fmt,
+  libusb and sqlite_orm.
+
+CI runs `tools/check_versions.py` to catch any mismatch. To run it locally:
+```bash
+conan graph info . -s build_type=Release --format=json > build/conan-graph.json
+python3 tools/check_versions.py --graph build/conan-graph.json --remote
+```
 
 ## Privacy & Security
 * Never use raw pointer ownership. Use `std::unique_ptr` or `std::shared_ptr`.

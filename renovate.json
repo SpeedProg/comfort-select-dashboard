@@ -15,7 +15,7 @@
       "groupName": "clang tools"
     },
     {
-      "description": "Not on ConanCenter; updated by hand with the CI and Flatpak pins",
+      "description": "Not on ConanCenter; the custom managers below follow its tags",
       "matchManagers": [
         "conan"
       ],
@@ -23,6 +23,37 @@
         "libscale"
       ],
       "enabled": false
+    },
+    {
+      "matchPackageNames": [
+        "SpeedProg/libscale"
+      ],
+      "groupName": "libscale"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^conanfile\\.py$/"
+      ],
+      "matchStrings": [
+        "\"libscale/(?<currentValue>[0-9.]+)\""
+      ],
+      "depNameTemplate": "SpeedProg/libscale",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^de\\.speedprog\\.comfort-select-dashboard\\.yml$/"
+      ],
+      "matchStrings": [
+        "SpeedProg/libscale\\.git\\s+tag: (?<currentValue>v[0-9.]+)\\s+commit: (?<currentDigest>[a-f0-9]{40})"
+      ],
+      "depNameTemplate": "SpeedProg/libscale",
+      "datasourceTemplate": "github-tags"
     }
   ]
 }
