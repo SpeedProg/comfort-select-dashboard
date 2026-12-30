@@ -137,6 +137,19 @@ To run the packaging script tests:
 python3 -m unittest tools.test_package_windows tools.test_windows_licenses
 ```
 
+### Sanitizers
+CI also runs the tests under AddressSanitizer and UBSan. After `conan install`, run them locally in a
+separate build directory:
+```bash
+cmake --preset conan-release -B build/asan \
+  --toolchain build/Release/generators/conan_toolchain.cmake \
+  -DDASHBOARD_SANITIZE=address,undefined
+cmake --build build/asan
+ctest --test-dir build/asan --output-on-failure
+```
+Conan packages, including libscale, are not instrumented here. libscale's own CI runs its tests under
+AddressSanitizer, UBSan and ThreadSanitizer.
+
 ## Privacy & Security
 * Never use raw pointer ownership. Use `std::unique_ptr` or `std::shared_ptr`.
 * The SQLite DB must always be kept private (`chmod 600`).

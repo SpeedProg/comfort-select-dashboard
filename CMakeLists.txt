@@ -13,6 +13,7 @@ endif()
 
 include(GNUInstallDirs)
 include(cmake/CompilerWarnings.cmake)
+include(cmake/Sanitizers.cmake)
 
 # Windows: Omit non-essential API headers (like legacy Winsock 1) to prevent conflicts with Winsock 2
 if(WIN32)
@@ -26,7 +27,7 @@ endif()
 # Performance: Link Time Optimization
 include(CheckIPOSupported)
 check_ipo_supported(RESULT ipo_supported OUTPUT error)
-if(ipo_supported)
+if(ipo_supported AND NOT DASHBOARD_SANITIZE)
     set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
     if(DASHBOARD_USE_LLD AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         # Keep native code alongside the LTO IR so LLD handles every supported
@@ -81,10 +82,12 @@ endif()
 if(RUN_CLANG_TIDY_EXE AND NOT WIN32)
     add_custom_target(lint
         COMMAND ${RUN_CLANG_TIDY_EXE} -fix -quiet -p ${CMAKE_BINARY_DIR} ${ALL_SOURCE_FILES}
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
         COMMENT "Running clang-tidy static analysis in parallel..."
     )
     add_custom_target(lint-check
         COMMAND ${RUN_CLANG_TIDY_EXE} -quiet -p ${CMAKE_BINARY_DIR} ${ALL_SOURCE_FILES}
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
         COMMENT "Running clang-tidy without changing files..."
     )
 endif()

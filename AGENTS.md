@@ -42,6 +42,9 @@ cd build/Release && ctest --output-on-failure                    # gui_tests + c
 - Compiler warnings come from `cmake/CompilerWarnings.cmake`; call `dashboard_enable_warnings(<target>)`
   (`libscale_enable_warnings` in libscale) for every new target. CI builds with
   `-DDASHBOARD_WARNINGS_AS_ERRORS=ON` (`LIBSCALE_WARNINGS_AS_ERRORS` in libscale).
+- Sanitizer builds use `-DDASHBOARD_SANITIZE=address,undefined` in a separate directory such as
+  `build/asan` (commands in `DEVELOPER.md`); libscale has `LIBSCALE_SANITIZE`, also with `thread`.
+  The CI `sanitizers` jobs run them.
 - `tools/requirements-quality.txt` pins the clang-format/clang-tidy versions used by CI.
 - `DEVELOPER.md` also documents a DevContainer / `uv run conan` workflow.
 
